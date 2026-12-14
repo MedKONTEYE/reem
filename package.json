@@ -1,0 +1,43 @@
+{
+  "name": "reem-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plateforme numérique du REEM — Rassemblement des Élèves et Étudiants de Missirah",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "dev:api": "npm run dev -w backend",
+    "dev:web": "npm run dev -w frontend",
+    "build": "npm run build -w frontend",
+    "db:local:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/mysql-local.ps1 setup",
+    "db:local:start": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/mysql-local.ps1 start",
+    "db:local:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/mysql-local.ps1 stop",
+    "db:local:status": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/mysql-local.ps1 status",
+    "db:xampp:init": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/mysql-xampp.ps1 init",
+    "db:xampp:status": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/mysql-xampp.ps1 status",
+    "db:generate": "npm run prisma:generate -w backend",
+    "db:migrate": "npm run prisma:migrate -w backend",
+    "db:deploy": "npm run prisma:deploy -w backend",
+    "db:seed": "npm run db:seed -w backend",
+    "db:studio": "npm run prisma:studio -w backend",
+    "db:validate": "npm run prisma:validate -w backend",
+    "share": "node scripts/share.mjs",
+    "test": "npm run test -w backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "allowScripts": {
+    "argon2@0.41.1": true,
+    "esbuild@0.25.12": true,
+    "prisma@6.19.3": true,
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true
+  }
+}

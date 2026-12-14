@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Logo du REEM">
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#065f3d"/>
+      <stop offset="1" stop-color="#022c1d"/>
+    </linearGradient>
+    <linearGradient id="or" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbe08a"/>
+      <stop offset="1" stop-color="#d99a1f"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Écu -->
+  <path d="M256 18 L452 84 V262 C452 380 368 458 256 494 C144 458 60 380 60 262 V84 Z" fill="url(#fond)"/>
+  <path d="M256 44 L426 102 V262 C426 362 354 430 256 464 C158 430 86 362 86 262 V102 Z" fill="none" stroke="#f7c948" stroke-width="7"/>
+
+  <!-- Bonnet de diplômé -->
+  <path d="M256 118 L398 182 L256 246 L114 182 Z" fill="url(#or)"/>
+  <path d="M176 214 V282 C176 316 212 342 256 342 C300 342 336 316 336 282 V214 L256 256 Z" fill="#f7c948"/>
+  <path d="M398 182 V268" stroke="#f7c948" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="398" cy="286" r="14" fill="#f7c948"/>
+
+  <!-- Livre ouvert -->
+  <path d="M256 330 C226 306 178 300 128 312 V396 C178 384 226 392 256 416 C286 392 334 384 384 396 V312 C334 300 286 306 256 330 Z" fill="#ffffff"/>
+  <path d="M256 330 V416" stroke="#d8ccae" stroke-width="6"/>
+  <path d="M150 332 C186 325 218 330 240 344 M150 362 C186 355 218 360 240 374 M362 332 C326 325 294 330 272 344 M362 362 C326 355 294 360 272 374" fill="none" stroke="#466054" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- Étoiles -->
+  <path d="M256 34 l7 15 16 2 -12 11 3 16 -14 -8 -14 8 3 -16 -12 -11 16 -2 Z" fill="#f7c948"/>
+
+</svg>

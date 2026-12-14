@@ -1,0 +1,1173 @@
+// ---------------------------------------------------------------------------
+// Plateforme numérique du REEM — schéma de données
+// Rassemblement des Élèves et Étudiants de Missirah
+//
+// SGBD cible : MySQL 8 (utf8mb4)
+// ORM        : Prisma
+//
+// PRINCIPE DIRECTEUR DU MODULE ÉLECTORAL
+// --------------------------------------
+// Trois familles de tables sont strictement séparées et ne partagent AUCUNE
+// clé étrangère :
+//
+//   1. IDENTITÉ      -> voters, vote_participations
+//                       « qui a le droit de voter » et « qui a déjà voté »
+//   2. JETONS        -> voting_tokens
+//                       jetons à usage unique, stockés uniquement sous forme
+//                       de HMAC (clé VOTE_TOKEN_HMAC_KEY), sans memberId
+//   3. BULLETINS     -> ballots, ballot_lines
+//                       choix enregistrés, identifiés par un HMAC DIFFÉRENT
+//                       (clé VOTE_BALLOT_HMAC_KEY), sans memberId
+//
+// L'absence de ces clés étrangères est volontaire : elle rend impossible, au
+// niveau de la base, toute jointure permettant de reconstituer le choix d'un
+// électeur. Voir documentation/SECURITE-SCRUTIN.md.
+// ---------------------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ===========================================================================
+// ÉNUMÉRATIONS
+// ===========================================================================
+
+enum UserStatus {
+  PENDING // inscription reçue, non validée
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  REJECTED
+  EXPIRED
+  REVOKED
+  ARCHIVED
+}
+
+enum MembershipRequestType {
+  INITIAL
+  RENEWAL
+}
+
+enum MembershipRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum MembershipValidityStatus {
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+  REVOKED
+}
+
+enum MembershipCardStatus {
+  VALID
+  EXPIRED
+  SUSPENDED
+  REVOKED
+}
+
+enum MembershipRenewalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum Gender {
+  FEMALE
+  MALE
+  OTHER
+  UNDISCLOSED
+}
+
+enum StudyLevel {
+  LYCEE
+  BTS
+  LICENCE
+  MASTER
+  DOCTORAT
+  AUTRE
+}
+
+enum LocationType {
+  MISSIRAH
+  DAKAR
+  AUTRE_REGION
+  ETRANGER
+}
+
+enum FileAccess {
+  PUBLIC // accessible sans authentification
+  MEMBERS // réservé aux membres authentifiés
+  RESTRICTED // réservé à certains rôles (bureau, commission)
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AnnouncementCategory {
+  ACTUALITE_REEM
+  VIE_UNIVERSITAIRE
+  OPPORTUNITES_BOURSES
+  STAGES_EMPLOIS
+  INFORMATIONS_ADMIN
+  COMMUNIQUE_BUREAU
+}
+
+enum CommentStatus {
+  VISIBLE
+  HIDDEN
+  DELETED
+}
+
+enum ReactionType {
+  LIKE
+  LOVE
+  APPLAUD
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+  ARCHIVED
+}
+
+enum ParticipationStatus {
+  REGISTERED
+  CONFIRMED
+  WAITLISTED
+  ATTENDED
+  CANCELLED
+}
+
+enum DocumentCategory {
+  STATUTS
+  REGLEMENT_INTERIEUR
+  PV_ASSEMBLEE_GENERALE
+  RAPPORT_ACTIVITE
+  RAPPORT_FINANCIER
+  LISTE_BUREAU
+  DOCUMENT_ADMINISTRATIF
+  ARCHIVE_PHOTOGRAPHIQUE
+}
+
+enum OpportunityType {
+  STAGE
+  EMPLOI
+  BOURSE
+  CONCOURS
+  FORMATION
+}
+
+enum OpportunityStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  ARCHIVED
+}
+
+enum ContributionStatus {
+  PENDING
+  PARTIAL
+  PAID
+  WAIVED
+  OVERDUE
+}
+
+enum PaymentMethod {
+  ESPECES
+  WAVE
+  ORANGE_MONEY
+  VIREMENT
+  AUTRE
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  REFUNDED
+}
+
+enum ScrutinMode {
+  UNINOMINAL // un candidat par poste
+  LISTE // une équipe complète par bulletin
+}
+
+enum ElectionStatus {
+  DRAFT
+  CANDIDACIES_OPEN
+  CANDIDACIES_CLOSED
+  VOTING_OPEN
+  CLOSED
+  RESULTS_PUBLISHED
+  ARCHIVED
+  CANCELLED
+}
+
+enum CandidateStatus {
+  DRAFT
+  SUBMITTED
+  VALIDATED
+  REJECTED
+  WITHDRAWN
+}
+
+enum VoterStatus {
+  PROPOSED
+  APPROVED
+  REVOKED
+}
+
+enum ComplaintType {
+  CONTESTATION_CANDIDATURE
+  INCIDENT_TECHNIQUE
+  RECLAMATION_ELECTORALE
+  AUTRE
+}
+
+enum ComplaintStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  REJECTED
+  CLOSED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  WHATSAPP
+}
+
+enum NotificationType {
+  MEMBER_REGISTERED
+  ACCOUNT_VALIDATED
+  NEW_ANNOUNCEMENT
+  NEW_EVENT
+  NEW_OPPORTUNITY
+  CANDIDACY_OPEN
+  CANDIDACY_VALIDATED
+  VOTING_OPEN
+  VOTE_REMINDER
+  VOTING_CLOSED
+  RESULTS_PUBLISHED
+  CONTRIBUTION_DUE
+  MEMBERSHIP_SUBMITTED
+  MEMBERSHIP_APPROVED
+  MEMBERSHIP_REJECTED
+  MEMBERSHIP_SUSPENDED
+  MEMBERSHIP_REVOKED
+  MEMBERSHIP_EXPIRED
+  MEMBERSHIP_RENEWAL_SUBMITTED
+  MEMBERSHIP_RENEWED
+  MEMBERSHIP_CARD_ISSUED
+  MEMBERSHIP_CARD_REISSUED
+  MEMBERSHIP_CARD_SUSPENDED
+  MEMBERSHIP_CARD_REVOKED
+}
+
+// ===========================================================================
+// IDENTITÉ & ACCÈS
+// ===========================================================================
+
+model User {
+  id                 String     @id @default(cuid())
+  email              String     @unique @db.VarChar(190)
+  passwordHash       String     @db.VarChar(255)
+  status             UserStatus @default(PENDING)
+  emailVerifiedAt    DateTime?
+  lastLoginAt        DateTime?
+  failedLoginCount   Int        @default(0)
+  lockedUntil        DateTime?
+  mustChangePassword Boolean    @default(false)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  deletedAt          DateTime?
+
+  member            Member?             @relation("MemberAccount")
+  sessions          Session[]
+  userRoles         UserRole[]          @relation("UserRoles")
+  rolesGranted      UserRole[]          @relation("RoleGrantedBy")
+  announcements     Announcement[]      @relation("AnnouncementAuthor")
+  comments          Comment[]
+  reactions         Reaction[]
+  filesUploaded     FileObject[]        @relation("FileUploader")
+  documents         Document[]          @relation("DocumentUploader")
+  opportunities     Opportunity[]       @relation("OpportunityAuthor")
+  eventsCreated     Event[]             @relation("EventCreator")
+  paymentsRecorded  Payment[]           @relation("PaymentRecorder")
+  paymentsVerified  Payment[]           @relation("PaymentVerifier")
+  contributionsDone Contribution[]      @relation("ContributionValidator")
+  membersValidated  Member[]            @relation("MemberValidator")
+  candidacies       Candidate[]         @relation("CandidateAuthor")
+  candidaciesDone   Candidate[]         @relation("CandidateValidator")
+  listsSubmitted    CandidateList[]     @relation("ListAuthor")
+  votersApproved    Voter[]             @relation("VoterApprover")
+  electionsCreated  Election[]          @relation("ElectionCreator")
+  complaints        Complaint[]         @relation("ComplaintAuthor")
+  complaintsHandled Complaint[]         @relation("ComplaintResolver")
+  notifications     Notification[]
+  auditLogs         AuditLog[]          @relation("AuditActor")
+  settingsUpdated   Setting[]           @relation("SettingUpdater")
+  membershipRequestsReviewed MembershipRequest[] @relation("MembershipRequestReviewer")
+  membershipsApproved        Membership[]         @relation("MembershipApprover")
+  membershipRenewalsDecided  MembershipRenewal[]  @relation("MembershipRenewalReviewer")
+  membershipCardsIssued      MembershipCard[]     @relation("MembershipCardIssuer")
+
+  @@map("users")
+}
+
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  refreshTokenHash String    @unique @db.VarChar(64)
+  userAgent        String?   @db.VarChar(255)
+  ipHash           String?   @db.VarChar(64)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  lastUsedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  key         String   @unique @db.VarChar(50)
+  label       String   @db.VarChar(120)
+  description String?  @db.VarChar(255)
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id     String @id @default(cuid())
+  key    String @unique @db.VarChar(80)
+  label  String @db.VarChar(160)
+  module String @db.VarChar(50)
+
+  roles RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId      String
+  roleId      String
+  grantedById String?
+  scope       String?   @db.VarChar(120) // ex. portée limitée à une élection
+  grantedAt   DateTime  @default(now())
+  expiresAt   DateTime?
+
+  user      User @relation("UserRoles", fields: [userId], references: [id], onDelete: Cascade)
+  role      Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  grantedBy User? @relation("RoleGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model Member {
+  id                  String           @id @default(cuid())
+  userId              String           @unique
+  memberNumber        String           @unique @db.VarChar(20)
+  firstName           String           @db.VarChar(80)
+  lastName            String           @db.VarChar(80)
+  gender              Gender?
+  birthDate           DateTime?
+  phone               String           @db.VarChar(30)
+  whatsapp            String?          @db.VarChar(30)
+  level               StudyLevel
+  institution         String?          @db.VarChar(160)
+  fieldOfStudy        String?          @db.VarChar(160)
+  specialty           String?          @db.VarChar(160)
+  academicYear        String?          @db.VarChar(12)
+  locationType        LocationType     @default(MISSIRAH)
+  city                String?          @db.VarChar(120)
+  country             String           @default("Sénégal") @db.VarChar(80)
+  joinedYear          Int
+  studentProofFileId  String?
+  photoFileId         String?
+  photoUpdatedAt      DateTime?
+  photoVisible        Boolean          @default(true)
+  status              MembershipStatus @default(PENDING)
+  validatedById       String?
+  validatedAt         DateTime?
+  rejectionReason     String?          @db.Text
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  user            User        @relation("MemberAccount", fields: [userId], references: [id], onDelete: Cascade)
+  studentProof    FileObject? @relation("MemberStudentProof", fields: [studentProofFileId], references: [id], onDelete: SetNull)
+  profilePhoto    FileObject? @relation("MemberProfilePhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  validatedBy     User?       @relation("MemberValidator", fields: [validatedById], references: [id], onDelete: SetNull)
+
+  candidates          Candidate[]
+  voters              Voter[]
+  contributions       Contribution[]
+  eventParticipations EventParticipant[]
+  voteParticipations  VoteParticipation[]
+  membershipRequests  MembershipRequest[]
+  memberships         Membership[]
+  membershipRenewals  MembershipRenewal[]
+  membershipCards     MembershipCard[]
+
+  @@index([status])
+  @@index([level])
+  @@index([locationType])
+  @@map("members")
+}
+
+// ===========================================================================
+// ADHÉSIONS & CARTES DE MEMBRE
+// ===========================================================================
+//
+// Cycle de vie :
+//   inscription -> MembershipRequest(PENDING)
+//   validation  -> Membership(ACTIVE, 12 mois) + MembershipCard(VALID)
+//   expiration  -> Membership(EXPIRED) + MembershipCard(EXPIRED)
+//   renouvellement -> MembershipRenewal -> nouvelle Membership + nouvelle carte
+//
+// Une adhésion peut porter plusieurs cartes (réémission), mais une seule carte
+// est VALID à la fois. L'unicité est garantie par transaction et par l'index
+// [membershipId, version].
+// ---------------------------------------------------------------------------
+
+model MembershipRequest {
+  id             String                  @id @default(cuid())
+  memberId       String
+  type           MembershipRequestType   @default(INITIAL)
+  status         MembershipRequestStatus @default(PENDING)
+  message        String?                 @db.Text
+  decisionReason String?                 @db.Text
+  decidedById    String?
+  decidedAt      DateTime?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  member     Member      @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  decidedBy  User?       @relation("MembershipRequestReviewer", fields: [decidedById], references: [id], onDelete: SetNull)
+  membership Membership?
+
+  @@index([status, createdAt])
+  @@index([memberId, status])
+  @@map("membership_requests")
+}
+
+model Membership {
+  id           String                   @id @default(cuid())
+  memberId     String
+  requestId    String?                  @unique
+  status       MembershipValidityStatus @default(ACTIVE)
+  startsAt     DateTime
+  expiresAt    DateTime
+  approvedById String?
+  approvedAt   DateTime?
+  endedAt      DateTime?
+  statusReason String?                  @db.Text
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+
+  member     Member             @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  request    MembershipRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  approvedBy User?              @relation("MembershipApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  cards      MembershipCard[]
+  renewals   MembershipRenewal[] @relation("MembershipRenewalPrevious")
+  renewalResult MembershipRenewal? @relation("MembershipRenewalResult")
+
+  @@index([memberId, status])
+  @@index([status, expiresAt])
+  @@index([expiresAt])
+  @@map("memberships")
+}
+
+model MembershipCard {
+  id           String               @id @default(cuid())
+  membershipId String
+  memberId     String
+  cardNumber   String               @unique @db.VarChar(32)
+  version      Int                  @default(1)
+  status       MembershipCardStatus @default(VALID)
+  issuedAt     DateTime
+  expiresAt    DateTime
+  issuedById   String?
+  supersededAt DateTime?
+  statusReason String?              @db.Text
+  suspendedAt  DateTime?
+  revokedAt    DateTime?
+  snapshot     Json
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  member     Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  issuedBy   User?      @relation("MembershipCardIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+
+  @@unique([membershipId, version])
+  @@index([memberId])
+  @@index([status, expiresAt])
+  @@map("membership_cards")
+}
+
+model MembershipRenewal {
+  id                   String                  @id @default(cuid())
+  memberId             String
+  previousMembershipId String
+  status               MembershipRenewalStatus @default(PENDING)
+  requestedAt          DateTime                @default(now())
+  decidedById          String?
+  decidedAt            DateTime?
+  decisionReason       String?                 @db.Text
+  newMembershipId      String?                 @unique
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  member             Member      @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  previousMembership Membership  @relation("MembershipRenewalPrevious", fields: [previousMembershipId], references: [id], onDelete: Cascade)
+  newMembership      Membership? @relation("MembershipRenewalResult", fields: [newMembershipId], references: [id], onDelete: SetNull)
+  decidedBy          User?       @relation("MembershipRenewalReviewer", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([status, requestedAt])
+  @@index([memberId, status])
+  @@map("membership_renewals")
+}
+
+// ===========================================================================
+// FICHIERS
+// ===========================================================================
+
+model FileObject {
+  id           String     @id @default(cuid())
+  storageKey   String     @unique @db.VarChar(255) // chemin relatif, hors webroot
+  originalName String     @db.VarChar(255)
+  mimeType     String     @db.VarChar(120)
+  sizeBytes    Int
+  checksum     String?    @db.VarChar(64)
+  access       FileAccess @default(MEMBERS)
+  uploadedById String?
+  createdAt    DateTime   @default(now())
+  deletedAt    DateTime?
+
+  uploadedBy User? @relation("FileUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  memberProofs           Member[]              @relation("MemberStudentProof")
+  memberProfilePhotos    Member[]              @relation("MemberProfilePhoto")
+  announcementCovers     Announcement[]        @relation("AnnouncementCover")
+  announcementAttachments AnnouncementAttachment[]
+  eventCovers            Event[]               @relation("EventCover")
+  documents              Document[]
+  candidatePhotos        Candidate[]           @relation("CandidatePhoto")
+  candidateExtras        Candidate[]           @relation("CandidateExtraFile")
+  complaintEvidence      Complaint[]           @relation("ComplaintEvidence")
+
+  @@index([uploadedById])
+  @@map("files")
+}
+
+// ===========================================================================
+// COMMUNICATION
+// ===========================================================================
+
+model Announcement {
+  id           String               @id @default(cuid())
+  slug         String               @unique @db.VarChar(200)
+  title        String               @db.VarChar(200)
+  summary      String?              @db.VarChar(500)
+  body         String               @db.LongText
+  category     AnnouncementCategory
+  status       ContentStatus        @default(DRAFT)
+  visibility   FileAccess           @default(PUBLIC)
+  coverFileId  String?
+  authorId     String
+  pinned       Boolean              @default(false)
+  viewsCount   Int                  @default(0)
+  publishedAt  DateTime?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  author      User                    @relation("AnnouncementAuthor", fields: [authorId], references: [id])
+  coverFile   FileObject?             @relation("AnnouncementCover", fields: [coverFileId], references: [id], onDelete: SetNull)
+  attachments AnnouncementAttachment[]
+  comments    Comment[]
+  reactions   Reaction[]
+
+  @@index([status, publishedAt])
+  @@index([category])
+  @@map("announcements")
+}
+
+model AnnouncementAttachment {
+  id             String @id @default(cuid())
+  announcementId String
+  fileId         String
+  label          String? @db.VarChar(160)
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  file         FileObject   @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, fileId])
+  @@map("announcement_attachments")
+}
+
+model Comment {
+  id             String        @id @default(cuid())
+  announcementId String
+  authorId       String
+  body           String        @db.Text
+  status         CommentStatus @default(VISIBLE)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  author       User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([announcementId, createdAt])
+  @@map("comments")
+}
+
+model Reaction {
+  id             String       @id @default(cuid())
+  announcementId String
+  userId         String
+  type           ReactionType @default(LIKE)
+  createdAt      DateTime     @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@map("reactions")
+}
+
+// ===========================================================================
+// ÉVÉNEMENTS
+// ===========================================================================
+
+model Event {
+  id                 String      @id @default(cuid())
+  slug               String      @unique @db.VarChar(200)
+  title              String      @db.VarChar(200)
+  description        String      @db.LongText
+  startsAt           DateTime
+  endsAt             DateTime?
+  locationName       String      @db.VarChar(200)
+  address            String?     @db.VarChar(255)
+  isOnline           Boolean     @default(false)
+  coverFileId        String?
+  status             EventStatus @default(DRAFT)
+  capacity           Int?
+  requiresRegistration Boolean   @default(true)
+  createdById        String
+  reportBody         String?     @db.LongText
+  reportPublishedAt  DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  createdBy    User               @relation("EventCreator", fields: [createdById], references: [id])
+  coverFile    FileObject?        @relation("EventCover", fields: [coverFileId], references: [id], onDelete: SetNull)
+  participants EventParticipant[]
+
+  @@index([startsAt])
+  @@index([status, startsAt])
+  @@map("events")
+}
+
+model EventParticipant {
+  id           String              @id @default(cuid())
+  eventId      String
+  memberId     String
+  status       ParticipationStatus @default(REGISTERED)
+  registeredAt DateTime            @default(now())
+  confirmedAt  DateTime?
+  attendedAt   DateTime?
+  note         String?             @db.VarChar(255)
+
+  event  Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, memberId])
+  @@index([memberId])
+  @@map("event_participants")
+}
+
+// ===========================================================================
+// BIBLIOTHÈQUE DOCUMENTAIRE
+// ===========================================================================
+
+model Document {
+  id           String           @id @default(cuid())
+  title        String           @db.VarChar(200)
+  description  String?          @db.Text
+  category     DocumentCategory
+  access       FileAccess       @default(MEMBERS)
+  fileId       String
+  version      String?          @db.VarChar(40)
+  uploadedById String
+  publishedAt  DateTime?
+  archivedAt   DateTime?
+  createdAt    DateTime         @default(now())
+
+  file       FileObject @relation(fields: [fileId], references: [id])
+  uploadedBy User       @relation("DocumentUploader", fields: [uploadedById], references: [id])
+
+  @@index([category])
+  @@index([access])
+  @@map("documents")
+}
+
+// ===========================================================================
+// OPPORTUNITÉS
+// ===========================================================================
+
+model Opportunity {
+  id            String            @id @default(cuid())
+  slug          String            @unique @db.VarChar(200)
+  title         String            @db.VarChar(200)
+  type          OpportunityType
+  organization  String?           @db.VarChar(160)
+  description   String            @db.LongText
+  requirements  String?           @db.Text
+  applyUrl      String?           @db.VarChar(500)
+  deadline      DateTime?
+  level         StudyLevel?
+  fieldOfStudy  String?           @db.VarChar(160)
+  status        OpportunityStatus @default(DRAFT)
+  publishedAt   DateTime?
+  createdById   String
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  createdBy User @relation("OpportunityAuthor", fields: [createdById], references: [id])
+
+  @@index([type, status])
+  @@index([deadline])
+  @@map("opportunities")
+}
+
+// ===========================================================================
+// FINANCES & COTISATIONS
+// ===========================================================================
+
+model Contribution {
+  id             String             @id @default(cuid())
+  memberId       String
+  year           Int
+  amountDue      Decimal            @db.Decimal(12, 2)
+  amountPaid     Decimal            @default(0) @db.Decimal(12, 2)
+  currency       String             @default("XOF") @db.VarChar(3)
+  status         ContributionStatus @default(PENDING)
+  dueDate        DateTime?
+  waivedReason   String?            @db.Text
+  validatedById  String?
+  validatedAt    DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  member    Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  validatedBy User?   @relation("ContributionValidator", fields: [validatedById], references: [id], onDelete: SetNull)
+  payments  Payment[]
+
+  @@unique([memberId, year])
+  @@index([status])
+  @@map("contributions")
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  contributionId String
+  amount         Decimal       @db.Decimal(12, 2)
+  currency       String        @default("XOF") @db.VarChar(3)
+  method         PaymentMethod
+  status         PaymentStatus @default(PENDING)
+  reference      String?       @db.VarChar(120) // réf. Wave / Orange Money
+  receiptNumber  String?       @unique @db.VarChar(40)
+  paidAt         DateTime
+  recordedById   String
+  verifiedById   String?
+  verifiedAt     DateTime?
+  note           String?       @db.Text
+  createdAt      DateTime      @default(now())
+
+  contribution Contribution @relation(fields: [contributionId], references: [id], onDelete: Cascade)
+  recordedBy   User         @relation("PaymentRecorder", fields: [recordedById], references: [id])
+  verifiedBy   User?        @relation("PaymentVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([contributionId])
+  @@index([paidAt])
+  @@map("payments")
+}
+
+// ===========================================================================
+// ÉLECTIONS — PARAMÉTRAGE
+// ===========================================================================
+
+model Election {
+  id                 String         @id @default(cuid())
+  slug               String         @unique @db.VarChar(200)
+  title              String         @db.VarChar(200)
+  description        String?        @db.LongText
+  mode               ScrutinMode    @default(UNINOMINAL) // mode par défaut, surchargeable par poste
+  status             ElectionStatus @default(DRAFT)
+
+  candidacyOpensAt   DateTime
+  candidacyClosesAt  DateTime
+  opensAt            DateTime
+  closesAt           DateTime
+
+  // Règles d'éligibilité : structure libre (JSON) validée par Zod.
+  // Ex. { "minJoinedYear": 2024, "contributionRequired": true, "minLevel": "LICENCE" }
+  eligibilityRules   Json?
+  allowPartialVote   Boolean        @default(true) // voter pour seulement certains postes
+  allowBlankVote     Boolean        @default(false)
+  maxChoicesPerPosition Int         @default(1) // ignoré si le poste définit sa propre valeur
+  resultsPublishedAt DateTime?
+  configLockedAt     DateTime? // figé à l'ouverture des candidatures
+  createdById        String
+  archivedAt         DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  createdBy    User               @relation("ElectionCreator", fields: [createdById], references: [id])
+  positions    ElectionPosition[]
+  lists        CandidateList[]
+  candidates   Candidate[]
+  voters       Voter[]
+  votingTokens VotingToken[]
+  ballots      Ballot[]
+  results      ElectionResult[]
+  complaints   Complaint[]
+  participations VoteParticipation[]
+
+  @@index([status, opensAt])
+  @@map("elections")
+}
+
+model ElectionPosition {
+  id          String       @id @default(cuid())
+  electionId  String
+  title       String       @db.VarChar(120)
+  description String?      @db.Text
+  order       Int          @default(0)
+  seats       Int          @default(1)
+  mode        ScrutinMode? // null = hérite du mode de l'élection
+  maxChoices  Int          @default(1) // 1 = uninominal strict
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+
+  election   Election      @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  candidates Candidate[]
+  ballotLines BallotLine[]
+  results    ElectionResult[]
+
+  @@unique([electionId, title])
+  @@index([electionId, order])
+  @@map("election_positions")
+}
+
+// ===========================================================================
+// ÉLECTIONS — CANDIDATURES
+// ===========================================================================
+
+model CandidateList {
+  id            String   @id @default(cuid())
+  electionId    String
+  name          String   @db.VarChar(160)
+  slogan        String?  @db.VarChar(255)
+  color         String?  @db.VarChar(9) // #RRGGBB
+  submittedById String?
+  createdAt     DateTime @default(now())
+
+  election    Election    @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  submittedBy User?       @relation("ListAuthor", fields: [submittedById], references: [id], onDelete: SetNull)
+  candidates  Candidate[]
+
+  @@unique([electionId, name])
+  @@map("candidate_lists")
+}
+
+model Candidate {
+  id                    String          @id @default(cuid())
+  electionId            String
+  positionId            String
+  userId                String
+  memberId              String?
+  listId                String?
+  status                CandidateStatus @default(DRAFT)
+
+  headline              String?         @db.VarChar(200)
+  presentation          String?         @db.LongText
+  academicPath          String?         @db.Text
+  associativeExperience String?         @db.Text
+  program               String?         @db.LongText
+  vision                String?         @db.LongText
+  photoFileId           String?
+  extraFileId           String?
+
+  submittedAt           DateTime?
+  lockedAt              DateTime? // après clôture des dépôts, plus de modification
+  validatedById         String?
+  validatedAt           DateTime?
+  rejectionReason       String?         @db.Text
+  withdrawnAt           DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  election    Election       @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  position    ElectionPosition @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  user        User           @relation("CandidateAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  member      Member?        @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  list        CandidateList? @relation(fields: [listId], references: [id], onDelete: SetNull)
+  validatedBy User?          @relation("CandidateValidator", fields: [validatedById], references: [id], onDelete: SetNull)
+  photoFile   FileObject?    @relation("CandidatePhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  extraFile   FileObject?    @relation("CandidateExtraFile", fields: [extraFileId], references: [id], onDelete: SetNull)
+  ballotLines BallotLine[]
+  results     ElectionResult[]
+
+  @@unique([electionId, positionId, userId])
+  @@index([electionId, status])
+  @@index([positionId])
+  @@map("candidates")
+}
+
+// ===========================================================================
+// ÉLECTIONS — CORPS ÉLECTORAL & JETONS
+// ===========================================================================
+
+// Liste des électeurs autorisés : c'est la SEULE table qui relie une élection
+// à un membre. Elle ne contient aucune information de vote.
+model Voter {
+  id              String       @id @default(cuid())
+  electionId      String
+  memberId        String
+  status          VoterStatus  @default(PROPOSED)
+  eligibilityNote String?      @db.VarChar(255)
+  approvedById    String?
+  approvedAt      DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime     @default(now())
+
+  election   Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  member     Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  approvedBy User?    @relation("VoterApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@unique([electionId, memberId])
+  @@index([electionId, status])
+  @@map("voters")
+}
+
+// Jetons de vote : usage unique, AUCUN lien vers un membre.
+// tokenHash = HMAC-SHA256(VOTE_TOKEN_HMAC_KEY, token en clair)
+model VotingToken {
+  id        String    @id @default(cuid())
+  electionId String
+  tokenHash String    @unique @db.VarChar(64)
+  issuedAt  DateTime  @default(now())
+  expiresAt DateTime?
+  consumedAt DateTime?
+  revokedAt DateTime?
+
+  election Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+
+  @@index([electionId, consumedAt])
+  @@map("voting_tokens")
+}
+
+// Traçabilité de la participation : permet d'empêcher un second vote sans
+// révéler le contenu du bulletin ni le jeton utilisé.
+// Aucune clé étrangère vers ballots / ballot_lines.
+model VoteParticipation {
+  id         String   @id @default(cuid())
+  electionId String
+  memberId   String
+  createdAt  DateTime @default(now())
+
+  election Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([electionId, memberId])
+  @@index([electionId])
+  @@map("vote_participations")
+}
+
+// ===========================================================================
+// ÉLECTIONS — BULLETINS ANONYMES
+// ===========================================================================
+
+// Un bulletin = un enregistrement sans identité, déposé en une seule
+// transaction. tokenDigest = HMAC-SHA256(VOTE_BALLOT_HMAC_KEY, token),
+// calculé avec une clé DIFFÉRENTE de celle des jetons : la jointure
+// voting_tokens <-> ballots est donc impossible.
+model Ballot {
+  id          String   @id @default(cuid())
+  electionId  String
+  tokenDigest String   @unique @db.VarChar(64)
+  receiptCode String?  @unique @db.VarChar(32) // code de vérification remis à l'électeur
+  submittedAt DateTime @default(now())
+
+  election Election     @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  lines    BallotLine[]
+
+  @@index([electionId, submittedAt])
+  @@map("ballots")
+}
+
+model BallotLine {
+  id         String @id @default(cuid())
+  ballotId   String
+  positionId String
+  candidateId String
+  rank       Int    @default(1) // 1 = choix principal ; >1 si maxChoices > 1
+
+  ballot   Ballot           @relation(fields: [ballotId], references: [id], onDelete: Cascade)
+  position ElectionPosition @relation(fields: [positionId], references: [id])
+  candidate Candidate       @relation(fields: [candidateId], references: [id])
+
+  @@unique([ballotId, positionId, rank])
+  @@index([positionId, candidateId])
+  @@map("ballot_lines")
+}
+
+model ElectionResult {
+  id          String    @id @default(cuid())
+  electionId  String
+  positionId  String
+  candidateId String
+  listId      String?
+  votes       Int
+  percentage  Decimal   @db.Decimal(5, 2)
+  rank        Int
+  isElected   Boolean   @default(false)
+  computedAt  DateTime  @default(now())
+  publishedAt DateTime?
+
+  election  Election         @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  position  ElectionPosition @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  candidate Candidate        @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([electionId, positionId, candidateId])
+  @@index([electionId])
+  @@map("election_results")
+}
+
+// ===========================================================================
+// RÉCLAMATIONS & INCIDENTS ÉLECTORAUX
+// ===========================================================================
+
+model Complaint {
+  id              String          @id @default(cuid())
+  electionId      String?
+  authorId        String
+  type            ComplaintType
+  status          ComplaintStatus @default(OPEN)
+  subject         String          @db.VarChar(200)
+  body            String          @db.LongText
+  evidenceFileId  String?
+  resolution      String?         @db.LongText
+  resolvedById    String?
+  resolvedAt      DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  election   Election?   @relation(fields: [electionId], references: [id], onDelete: SetNull)
+  author     User        @relation("ComplaintAuthor", fields: [authorId], references: [id])
+  resolvedBy User?       @relation("ComplaintResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  evidence   FileObject? @relation("ComplaintEvidence", fields: [evidenceFileId], references: [id], onDelete: SetNull)
+
+  @@index([electionId, status])
+  @@map("complaints")
+}
+
+// ===========================================================================
+// NOTIFICATIONS, AUDIT, PARAMÉTRAGE
+// ===========================================================================
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  type      NotificationType
+  channel   NotificationChannel @default(IN_APP)
+  title     String              @db.VarChar(200)
+  body      String?             @db.Text
+  link      String?             @db.VarChar(255)
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String   @db.VarChar(80) // ex. ELECTION_OPENED, CANDIDACY_VALIDATED
+  entityType String   @db.VarChar(60)
+  entityId   String?  @db.VarChar(40)
+  ipHash     String?  @db.VarChar(64)
+  userAgent  String?  @db.VarChar(255)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Setting {
+  id          String   @id @default(cuid())
+  key         String   @unique @db.VarChar(80)
+  value       Json
+  description String?  @db.VarChar(255)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User? @relation("SettingUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("settings")
+}

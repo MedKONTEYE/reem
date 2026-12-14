@@ -1,0 +1,37 @@
+node_modules/
+dist/
+build/
+coverage/
+
+# Instance MySQL locale portable (ne pas versionner les binaires ni les données)
+.local/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Base de données locale
+*.sqlite
+*.db
+mysql-data/
+
+# Uploads (jamais versionnés : contenu utilisateur)
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Outils / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Prisma
+backend/prisma/*.tmp

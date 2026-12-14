@@ -1,0 +1,3 @@
+# Ce répertoire contient les fichiers téléversés.
+# Il n'est JAMAIS servi statiquement par Express : chaque téléchargement
+# passe par une route contrôlée qui vérifie le rôle et les droits d'accès.

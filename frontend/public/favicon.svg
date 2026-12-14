@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="REEM">
+  <rect width="64" height="64" rx="14" fill="#047a4b" />
+  <path d="M32 14l14 7-14 7-14-7 14-7z" fill="#f2b441" />
+  <path d="M18 27v9c0 6 6 11 14 11s14-5 14-11v-9l-14 7-14-7z" fill="#ffffff" opacity="0.92" />
+</svg>

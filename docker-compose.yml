@@ -1,0 +1,30 @@
+# Base MySQL 8 de développement pour le REEM.
+# Usage : docker compose up -d
+# (Sans Docker : utiliser scripts/mysql-local.ps1, qui démarre MySQL 8.4 sur le port 3307.
+#  Si XAMPP occupe déjà 3306, remplacer la correspondance par "3307:3306" et adapter DATABASE_URL.)
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: reem-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: reem
+      MYSQL_USER: reem
+      MYSQL_PASSWORD: reem
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+    ports:
+      - "3306:3306"
+    volumes:
+      - reem-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ureem", "-preem"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  reem-mysql-data:
