@@ -818,7 +818,6 @@ export function AdminUsers() {
                             onClick={() => openEdit(target)}
                           >
                             <Icon name="pencil" className="h-3.5 w-3.5" />
-                            Modifier
                           </button>
                           <button
                             type="button"
@@ -830,7 +829,6 @@ export function AdminUsers() {
                             onClick={() => openRolesFor(target)}
                           >
                             <Icon name="shield" className="h-3.5 w-3.5" />
-                            Rôles
                           </button>
                           {target.status === 'SUSPENDED' ? (
                             <button
@@ -849,7 +847,6 @@ export function AdminUsers() {
                               }
                             >
                               <Icon name="unlock" className="h-3.5 w-3.5" />
-                              {busyKey === `unblock:${target.id}` ? 'Déblocage…' : 'Débloquer'}
                             </button>
                           ) : (
                             <button
@@ -869,7 +866,6 @@ export function AdminUsers() {
                               }
                             >
                               <Icon name="ban" className="h-3.5 w-3.5" />
-                              {busyKey === `block:${target.id}` ? 'Blocage…' : 'Bloquer'}
                             </button>
                           )}
                           <button
@@ -881,7 +877,6 @@ export function AdminUsers() {
                             onClick={() => openResetFor(target)}
                           >
                             <Icon name="key" className="h-3.5 w-3.5" />
-                            Mot de passe
                           </button>
                           <button
                             type="button"
@@ -893,7 +888,6 @@ export function AdminUsers() {
                             onClick={() => openDeleteFor(target)}
                           >
                             <Icon name="trash" className="h-3.5 w-3.5" />
-                            Supprimer
                           </button>
                         </div>
                       </td>
