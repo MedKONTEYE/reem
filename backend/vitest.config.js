@@ -8,7 +8,7 @@ export default defineConfig({
       NODE_ENV: 'test',
       // La base n'est pas sollicitée par les tests actuels : aucune connexion
       // n'est ouverte tant qu'aucune requête Prisma n'est exécutée.
-      DATABASE_URL: 'mysql://reem:reem@localhost:3306/reem_test',
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/reem_test',
       JWT_ACCESS_SECRET: 'test-access-secret-0123456789abcdef',
       JWT_REFRESH_SECRET: 'test-refresh-secret-0123456789abcdef',
       COOKIE_SECRET: 'test-cookie-secret-0123456789abcdef',

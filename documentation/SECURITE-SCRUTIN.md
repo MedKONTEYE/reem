@@ -93,7 +93,7 @@ COMMIT;
 **Pourquoi cet ordre ?** L'étape 4 échoue avant l'écriture du bulletin : un second vote ne peut pas
 laisser de bulletin orphelin. L'étape 3 garantit qu'un jeton volé et rejoué est rejeté. Les
 contraintes d'unicité font le travail même en cas de concurrence : aucun verrou applicatif n'est
-nécessaire, MySQL sérialise les insertions conflictuelles.
+nécessaire, PostgreSQL sérialise les insertions conflictuelles.
 
 **Multi-postes** — l'électeur peut voter pour un ou plusieurs postes. Deux stratégies sont
 possibles, à trancher par la commission :

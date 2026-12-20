@@ -113,7 +113,10 @@ function cookieBase() {
   return {
     httpOnly: true,
     secure: isProd,
-    sameSite: 'lax',
+    // En production, le front (Vercel) et l'API (Render) sont sur des domaines
+    // différents : SameSite=None est nécessaire pour que les cookies soient
+    // envoyés lors des requêtes cross-site authentifiées (avec Secure).
+    sameSite: isProd ? 'none' : 'lax',
   };
 }
 
@@ -175,12 +178,14 @@ export async function createSession(userId, req) {
 export async function rotateSession(session, req) {
   const refreshToken = randomToken();
   const now = new Date();
-  // eslint-disable-next-line no-console
-  console.log('DIAG-ROTATE', process.pid, session.id, session.userId, now.toISOString());
+  const previousHash = session.refreshTokenHash;
 
-  await prisma.session.update({
-    where: { id: session.id },
+  // Rotation atomique : si un autre appel a déjà fait tourner le jeton entre
+  // la lecture et l'écriture, on révoque la session par précaution.
+  const result = await prisma.session.updateMany({
+    where: { id: session.id, refreshTokenHash: previousHash, revokedAt: null },
     data: {
+      previousRefreshTokenHash: previousHash,
       refreshTokenHash: sha256(refreshToken),
       lastUsedAt: now,
       expiresAt: new Date(now.getTime() + env.REFRESH_TOKEN_TTL_DAYS * DAY_MS),
@@ -189,12 +194,20 @@ export async function rotateSession(session, req) {
     },
   });
 
+  if (result.count === 0) {
+    await revokeSession(session.id);
+    throw AppError.unauthorized('Session expirée. Reconnectez-vous.', 'SESSION_EXPIRED');
+  }
+
   return refreshToken;
 }
 
 export function findSessionByRefreshToken(refreshToken) {
-  return prisma.session.findUnique({
-    where: { refreshTokenHash: sha256(refreshToken) },
+  const tokenHash = sha256(refreshToken);
+  return prisma.session.findFirst({
+    where: {
+      OR: [{ refreshTokenHash: tokenHash }, { previousRefreshTokenHash: tokenHash }],
+    },
     include: {
       user: { select: { id: true, status: true, deletedAt: true } },
     },
@@ -203,8 +216,6 @@ export function findSessionByRefreshToken(refreshToken) {
 
 /** Marque la session comme active maintenant (signal d'activité du client). */
 export async function touchSessionActivity(sessionId, at = new Date()) {
-  // eslint-disable-next-line no-console
-  console.log('DIAG-TOUCH', process.pid, sessionId, at.toISOString());
   if (sessionId) {
     await prisma.session.updateMany({
       where: { id: sessionId, revokedAt: null },
@@ -215,8 +226,6 @@ export async function touchSessionActivity(sessionId, at = new Date()) {
 }
 
 export async function revokeSession(sessionId) {
-  // eslint-disable-next-line no-console
-  console.log('DIAG-REVOKE', process.pid, sessionId, new Date().toISOString());
   await prisma.session.updateMany({
     where: { id: sessionId, revokedAt: null },
     data: { revokedAt: new Date() },

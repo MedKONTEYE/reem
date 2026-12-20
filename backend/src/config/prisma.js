@@ -6,7 +6,7 @@ import { logger } from './logger.js';
  * Client Prisma unique pour tout le processus.
  * En développement, le rechargement à chaud de Node recréerait un client
  * à chaque cycle : on le conserve sur globalThis pour éviter la saturation
- * du pool de connexions MySQL.
+ * du pool de connexions PostgreSQL.
  */
 const globalForPrisma = globalThis;
 

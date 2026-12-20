@@ -2,7 +2,7 @@
 // Plateforme numérique du REEM — schéma de données
 // Rassemblement des Élèves et Étudiants de Missirah
 //
-// SGBD cible : MySQL 8 (utf8mb4)
+// SGBD cible : PostgreSQL 15+ (Supabase en production)
 // ORM        : Prisma
 //
 // PRINCIPE DIRECTEUR DU MODULE ÉLECTORAL
@@ -29,7 +29,7 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -338,10 +338,11 @@ model User {
 }
 
 model Session {
-  id               String    @id @default(cuid())
-  userId           String
-  refreshTokenHash String    @unique @db.VarChar(64)
-  userAgent        String?   @db.VarChar(255)
+  id                     String    @id @default(cuid())
+  userId                 String
+  refreshTokenHash       String    @unique @db.VarChar(64)
+  previousRefreshTokenHash String? @unique @db.VarChar(64)
+  userAgent              String?   @db.VarChar(255)
   ipHash           String?   @db.VarChar(64)
   expiresAt        DateTime
   revokedAt        DateTime?
@@ -615,7 +616,7 @@ model Announcement {
   slug         String               @unique @db.VarChar(200)
   title        String               @db.VarChar(200)
   summary      String?              @db.VarChar(500)
-  body         String               @db.LongText
+  body         String               @db.Text
   category     AnnouncementCategory
   status       ContentStatus        @default(DRAFT)
   visibility   FileAccess           @default(PUBLIC)
@@ -689,7 +690,7 @@ model Event {
   id                 String      @id @default(cuid())
   slug               String      @unique @db.VarChar(200)
   title              String      @db.VarChar(200)
-  description        String      @db.LongText
+  description        String      @db.Text
   startsAt           DateTime
   endsAt             DateTime?
   locationName       String      @db.VarChar(200)
@@ -700,7 +701,7 @@ model Event {
   capacity           Int?
   requiresRegistration Boolean   @default(true)
   createdById        String
-  reportBody         String?     @db.LongText
+  reportBody         String?     @db.Text
   reportPublishedAt  DateTime?
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
@@ -767,7 +768,7 @@ model Opportunity {
   title         String            @db.VarChar(200)
   type          OpportunityType
   organization  String?           @db.VarChar(160)
-  description   String            @db.LongText
+  description   String            @db.Text
   requirements  String?           @db.Text
   applyUrl      String?           @db.VarChar(500)
   deadline      DateTime?
@@ -847,7 +848,7 @@ model Election {
   id                 String         @id @default(cuid())
   slug               String         @unique @db.VarChar(200)
   title              String         @db.VarChar(200)
-  description        String?        @db.LongText
+  description        String?        @db.Text
   mode               ScrutinMode    @default(UNINOMINAL) // mode par défaut, surchargeable par poste
   status             ElectionStatus @default(DRAFT)
 
@@ -937,11 +938,11 @@ model Candidate {
   status                CandidateStatus @default(DRAFT)
 
   headline              String?         @db.VarChar(200)
-  presentation          String?         @db.LongText
+  presentation          String?         @db.Text
   academicPath          String?         @db.Text
   associativeExperience String?         @db.Text
-  program               String?         @db.LongText
-  vision                String?         @db.LongText
+  program               String?         @db.Text
+  vision                String?         @db.Text
   photoFileId           String?
   extraFileId           String?
 
@@ -1102,9 +1103,9 @@ model Complaint {
   type            ComplaintType
   status          ComplaintStatus @default(OPEN)
   subject         String          @db.VarChar(200)
-  body            String          @db.LongText
+  body            String          @db.Text
   evidenceFileId  String?
-  resolution      String?         @db.LongText
+  resolution      String?         @db.Text
   resolvedById    String?
   resolvedAt      DateTime?
   createdAt       DateTime        @default(now())

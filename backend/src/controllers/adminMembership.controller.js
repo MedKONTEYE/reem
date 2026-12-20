@@ -68,10 +68,10 @@ export const listRequests = asyncHandler(async (req, res) => {
     const matches = await prisma.member.findMany({
       where: {
         OR: [
-          { firstName: { contains: search } },
-          { lastName: { contains: search } },
-          { memberNumber: { contains: search } },
-          { user: { email: { contains: search } } },
+          { firstName: { contains: search, mode: 'insensitive' } },
+          { lastName: { contains: search, mode: 'insensitive' } },
+          { memberNumber: { contains: search, mode: 'insensitive' } },
+          { user: { email: { contains: search, mode: 'insensitive' } } },
         ],
       },
       select: { id: true },
@@ -160,10 +160,10 @@ export const listCards = asyncHandler(async (req, res) => {
     ? await prisma.member.findMany({
         where: {
           OR: [
-            { firstName: { contains: search } },
-            { lastName: { contains: search } },
-            { memberNumber: { contains: search } },
-            { user: { email: { contains: search } } },
+            { firstName: { contains: search, mode: 'insensitive' } },
+            { lastName: { contains: search, mode: 'insensitive' } },
+            { memberNumber: { contains: search, mode: 'insensitive' } },
+            { user: { email: { contains: search, mode: 'insensitive' } } },
           ],
         },
         select: { id: true },
@@ -175,7 +175,7 @@ export const listCards = asyncHandler(async (req, res) => {
     ...(search
       ? {
           OR: [
-            { cardNumber: { contains: search } },
+            { cardNumber: { contains: search, mode: 'insensitive' } },
             { memberId: { in: matches.map((member) => member.id) } },
           ],
         }

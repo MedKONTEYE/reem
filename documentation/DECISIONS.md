@@ -15,6 +15,7 @@ chacune, **l'impact technique** afin que le bureau mesure les conséquences de s
 | --- | --- | --- |
 | Mode de scrutin | **Les deux, paramétrables** : uninominal et liste, configurables par élection et surchargeables par poste | 14/12/2026 |
 | Architecture | Frontend React/Vite/Tailwind, API Node/Express, MySQL 8, Prisma | 14/12/2026 |
+| Hébergement de production | Frontend Vercel, API Render, base Supabase (PostgreSQL) | 20/12/2026 |
 | Langue de l'interface | Français | 14/12/2026 |
 | Anonymat du vote | Jeton à usage unique haché avec deux clés HMAC distinctes, aucune jointure identité ↔ bulletin | 14/12/2026 |
 

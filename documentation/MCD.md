@@ -1,7 +1,7 @@
 # Modèle conceptuel de données — Plateforme REEM
 
 Version 1.0 — décembre 2026
-SGBD : MySQL 8.4 · compatible MariaDB 10.4 (XAMPP) · ORM : Prisma (`backend/prisma/schema.prisma`)
+SGBD : PostgreSQL 15+ (Supabase en production) · ORM : Prisma (`backend/prisma/schema.prisma`)
 
 Le schéma comporte **32 tables**. Ce document présente le modèle par domaine, puis détaille les
 règles structurantes — en particulier celles qui garantissent l'anonymat du vote.
@@ -210,11 +210,10 @@ erDiagram
    obligatoirement par une route contrôlée.
 6. **Index** : chaque table porte les index nécessaires aux listes filtrées (statut, date,
    élection) plutôt que de reposer sur des scans complets.
-7. **Encodage** : `utf8mb4` partout (noms, prénoms et textes accentués). Prisma applique
-   `utf8mb4_unicode_ci` aux tables, indépendamment de la collation du serveur
-   (`utf8mb4_0900_ai_ci`), ce qui garantit le même comportement sur MySQL 5.7, 8.x et MariaDB.
-   Les comparaisons restent insensibles à la casse et aux accents, comme attendu pour la recherche
-   de membres.
+7. **Encodage** : UTF-8 partout (noms, prénoms et textes accentués). Depuis le
+   passage à PostgreSQL (Supabase), les recherches textuelles passent
+   `mode: 'insensitive'` à Prisma pour conserver des comparaisons insensibles à
+   la casse, comme du temps de MySQL.
 
 ---
 

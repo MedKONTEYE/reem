@@ -258,7 +258,7 @@ Erreurs spécifiques : `409 EMAIL_ALREADY_USED`, `400 UNKNOWN_ROLE`, `403 SELF_A
 | --- | --- | --- | --- |
 | `GET` | `/api` | — | Index de l'API et état des modules |
 | `GET` | `/api/health/live` | — | Vivacité du processus (sans accès base) |
-| `GET` | `/api/health/ready` | — | Disponibilité (vérifie MySQL) |
+| `GET` | `/api/health/ready` | — | Disponibilité (vérifie PostgreSQL) |
 | `GET` | `/api/health` | — | Alias de `ready` |
 | `POST` | `/api/auth/register` | — | Inscription + session |
 | `POST` | `/api/auth/login` | — | Connexion + cookies |

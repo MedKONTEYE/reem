@@ -18,8 +18,12 @@ export function csrfGuard(req, res, next) {
     return next(AppError.forbidden('Origine non autorisée pour cette opération.', 'CSRF_ORIGIN_FORBIDDEN'));
   }
 
+  // Le front et l'API peuvent être hébergés sur des domaines distincts
+  // (ex. Vercel + Render) : une requête cross-site reste acceptée si son
+  // origine figure dans la liste autorisée (CORS_ORIGIN). Sans origine
+  // vérifiable, une requête cross-site est refusée.
   const fetchSite = req.get('sec-fetch-site');
-  if (fetchSite && !['same-origin', 'same-site', 'none'].includes(fetchSite)) {
+  if (fetchSite === 'cross-site' && !origin) {
     return next(AppError.forbidden('Requête cross-site refusée.', 'CSRF_CROSS_SITE'));
   }
 

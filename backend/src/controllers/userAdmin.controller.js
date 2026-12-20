@@ -80,8 +80,6 @@ async function resolveRoles(roleKeys) {
 }
 
 async function revokeAllSessions(userId) {
-  // eslint-disable-next-line no-console
-  console.log('DIAG-REVOKE-ALL', process.pid, userId, new Date().toISOString());
   await prisma.session.updateMany({
     where: { userId, revokedAt: null },
     data: { revokedAt: new Date() },
@@ -94,14 +92,40 @@ function assertNotSelf(req, targetId, message) {
   }
 }
 
-async function assertNotLastSuperAdmin(targetUser, nextRoleKeys) {
-  const hasSuperAdmin = targetUser.userRoles.some((item) => item.role.key === 'SUPER_ADMIN');
-  if (!hasSuperAdmin || nextRoleKeys.includes('SUPER_ADMIN')) return;
+function isSuperAdmin(req) {
+  return Boolean(req.auth?.roles?.includes('SUPER_ADMIN'));
+}
 
+function targetHasSuperAdmin(targetUser) {
+  return (targetUser.userRoles ?? []).some((item) => item.role.key === 'SUPER_ADMIN');
+}
+
+/** Seul un Super administrateur peut gérer un compte Super administrateur. */
+function assertCanManageTarget(req, targetUser) {
+  if (targetHasSuperAdmin(targetUser) && !isSuperAdmin(req)) {
+    throw AppError.forbidden(
+      'Seul un Super administrateur peut agir sur un compte Super administrateur.',
+      'SUPER_ADMIN_REQUIRED',
+    );
+  }
+}
+
+/** Seul un Super administrateur peut attribuer le rôle Super administrateur. */
+function assertCanGrantRoles(req, roleKeys) {
+  if (roleKeys?.includes('SUPER_ADMIN') && !isSuperAdmin(req)) {
+    throw AppError.forbidden(
+      'Seul un Super administrateur peut attribuer le rôle Super administrateur.',
+      'SUPER_ADMIN_REQUIRED',
+    );
+  }
+}
+
+async function assertAnotherActiveSuperAdminExists(targetId) {
   const others = await prisma.user.count({
     where: {
       deletedAt: null,
-      id: { not: targetUser.id },
+      status: 'ACTIVE',
+      id: { not: targetId },
       userRoles: {
         some: {
           role: { key: 'SUPER_ADMIN' },
@@ -112,10 +136,15 @@ async function assertNotLastSuperAdmin(targetUser, nextRoleKeys) {
   });
   if (others === 0) {
     throw AppError.conflict(
-      'Impossible de retirer le rôle Super administrateur : il s’agit du dernier compte de ce type.',
+      'Impossible de retirer, désactiver ou supprimer le dernier Super administrateur actif.',
       'LAST_SUPER_ADMIN',
     );
   }
+}
+
+async function assertNotLastSuperAdmin(targetUser, nextRoleKeys) {
+  if (!targetHasSuperAdmin(targetUser) || nextRoleKeys.includes('SUPER_ADMIN')) return;
+  await assertAnotherActiveSuperAdminExists(targetUser.id);
 }
 
 // ---------------------------------------------------------------------------
@@ -131,9 +160,9 @@ export const listUsers = asyncHandler(async (req, res) => {
     const matches = await prisma.member.findMany({
       where: {
         OR: [
-          { firstName: { contains: search } },
-          { lastName: { contains: search } },
-          { memberNumber: { contains: search } },
+          { firstName: { contains: search, mode: 'insensitive' } },
+          { lastName: { contains: search, mode: 'insensitive' } },
+          { memberNumber: { contains: search, mode: 'insensitive' } },
         ],
       },
       select: { userId: true },
@@ -155,7 +184,7 @@ export const listUsers = asyncHandler(async (req, res) => {
         }
       : {}),
     ...(search
-      ? { OR: [{ email: { contains: search } }, { id: { in: memberUserIds } }] }
+      ? { OR: [{ email: { contains: search, mode: 'insensitive' } }, { id: { in: memberUserIds } }] }
       : {}),
   };
 
@@ -197,6 +226,7 @@ export const createUser = asyncHandler(async (req, res) => {
     throw AppError.conflict('Un compte existe déjà avec cette adresse électronique.', 'EMAIL_ALREADY_USED');
   }
 
+  assertCanGrantRoles(req, roleKeys);
   const roles = await resolveRoles(roleKeys);
   const passwordHash = await hashPassword(password);
 
@@ -263,6 +293,7 @@ export const createUser = asyncHandler(async (req, res) => {
 /** PATCH /users/:id */
 export const updateUser = asyncHandler(async (req, res) => {
   const target = await requireUser(req.params.id);
+  assertCanManageTarget(req, target);
   const { email, status, roles: roleKeys } = req.body;
 
   if (email && email !== target.email) {
@@ -274,11 +305,15 @@ export const updateUser = asyncHandler(async (req, res) => {
 
   if (status && status !== 'ACTIVE') {
     assertNotSelf(req, target.id, 'Vous ne pouvez pas bloquer ou désactiver votre propre compte.');
+    if (target.status === 'ACTIVE' && targetHasSuperAdmin(target)) {
+      await assertAnotherActiveSuperAdminExists(target.id);
+    }
   }
 
   let roles = null;
   if (roleKeys) {
     assertNotSelf(req, target.id, 'Vous ne pouvez pas modifier vos propres rôles.');
+    assertCanGrantRoles(req, roleKeys);
     await assertNotLastSuperAdmin(target, roleKeys);
     roles = await resolveRoles(roleKeys);
   }
@@ -323,9 +358,13 @@ export const updateUser = asyncHandler(async (req, res) => {
 /** POST /users/:id/block */
 export const blockUser = asyncHandler(async (req, res) => {
   const target = await requireUser(req.params.id);
+  assertCanManageTarget(req, target);
   assertNotSelf(req, target.id, 'Vous ne pouvez pas bloquer votre propre compte.');
 
   if (target.status !== 'SUSPENDED') {
+    if (target.status === 'ACTIVE' && targetHasSuperAdmin(target)) {
+      await assertAnotherActiveSuperAdminExists(target.id);
+    }
     await prisma.user.update({ where: { id: target.id }, data: { status: 'SUSPENDED' } });
     await revokeAllSessions(target.id);
   }
@@ -345,6 +384,7 @@ export const blockUser = asyncHandler(async (req, res) => {
 /** POST /users/:id/unblock */
 export const unblockUser = asyncHandler(async (req, res) => {
   const target = await requireUser(req.params.id);
+  assertCanManageTarget(req, target);
 
   if (target.status !== 'ACTIVE') {
     await prisma.user.update({
@@ -371,6 +411,7 @@ export const unblockUser = asyncHandler(async (req, res) => {
 /** DELETE /users/:id — suppression logique : compte désactivé, sessions révoquées. */
 export const deleteUser = asyncHandler(async (req, res) => {
   const target = await requireUser(req.params.id);
+  assertCanManageTarget(req, target);
   assertNotSelf(req, target.id, 'Vous ne pouvez pas supprimer votre propre compte.');
   await assertNotLastSuperAdmin(target, []);
 
@@ -395,6 +436,7 @@ export const deleteUser = asyncHandler(async (req, res) => {
 /** POST /users/:id/password — réinitialisation par l'administrateur. */
 export const resetUserPassword = asyncHandler(async (req, res) => {
   const target = await requireUser(req.params.id);
+  assertCanManageTarget(req, target);
   const passwordHash = await hashPassword(req.body.newPassword);
 
   await prisma.user.update({

@@ -22,7 +22,7 @@ const server = app.listen(env.PORT, () => {
 
 /**
  * Arrêt propre : on cesse d'accepter des connexions, on laisse les requêtes
- * en cours se terminer, puis on ferme le pool MySQL.
+ * en cours se terminer, puis on ferme le pool PostgreSQL.
  */
 async function shutdown(signal) {
   logger.info({ signal }, 'Arrêt demandé, fermeture en cours…');

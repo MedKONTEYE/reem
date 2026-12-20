@@ -1,0 +1,46 @@
+# Blueprint Render pour l'API REEM (backend Express + Prisma).
+# Déploiement : render.com > New > Blueprint > sélectionner ce dépôt GitHub.
+# Le frontend reste hébergé sur Vercel ; la base est hébergée sur Supabase.
+services:
+  - type: web
+    name: reem-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run prisma:generate -w backend
+    startCommand: npm start -w backend
+    healthCheckPath: /api/health/live
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Un seul proxy devant l'application sur Render.
+      - key: TRUST_PROXY
+        value: "1"
+      # Chaîne Supabase (Transaction pooler, port 6543) : à saisir dans le
+      # tableau de bord Render, jamais dans le dépôt.
+      - key: DATABASE_URL
+        sync: false
+      # URL du frontend déployé sur Vercel, ex. https://reem.vercel.app
+      - key: CORS_ORIGIN
+        sync: false
+      # Secrets générés par Render au premier déploiement.
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: COOKIE_SECRET
+        generateValue: true
+      - key: VOTE_TOKEN_HMAC_KEY
+        generateValue: true
+      - key: VOTE_BALLOT_HMAC_KEY
+        generateValue: true
+      - key: UPLOAD_DIR
+        value: ./uploads
+    # Les photos et cartes sont écrites sur disque. Sur le plan gratuit, le
+    # disque de Render est éphémère (fichiers perdus à chaque redéploiement).
+    # Sur une instance payante, décommentez ce bloc pour un disque persistant :
+    # disk:
+    #   name: reem-uploads
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # et remplacez UPLOAD_DIR par /var/data/uploads.
