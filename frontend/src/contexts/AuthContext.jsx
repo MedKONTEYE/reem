@@ -7,8 +7,8 @@ const AuthContext = createContext(null);
 const DEFAULT_IDLE_TIMEOUT_MS = 15 * 60_000;
 /** Fréquence du contrôle d'inactivité côté client. */
 const IDLE_CHECK_MS = 15_000;
-/** Signal d'activité envoyé au serveur au plus toutes les 5 minutes d'activité réelle. */
-const HEARTBEAT_MS = 5 * 60_000;
+/** Signal d'activité envoyé au serveur au plus toutes les minutes d'activité réelle. */
+const HEARTBEAT_MS = 60_000;
 const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'wheel', 'scroll', 'input'];
 
 /**
@@ -37,8 +37,8 @@ export function AuthProvider({ children }) {
   const lastActivityRef = useRef(Date.now());
   const lastHeartbeatRef = useRef(Date.now());
 
-  /** Applique le délai d'inactivité annoncé par le serveur et repart de zéro. */
-  const applySessionInfo = useCallback((sessionInfo) => {
+  /** Applique le délai d'inactivité annoncé par le serveur, sans toucher à l'horloge locale. */
+  const applyIdleTimeout = useCallback((sessionInfo) => {
     const fromMs = Number(sessionInfo?.idleTimeoutMs);
     const fromMinutes = Number(sessionInfo?.idleTimeoutMinutes) * 60_000;
     const timeout = fromMs > 0 ? fromMs : fromMinutes > 0 ? fromMinutes : null;
@@ -46,10 +46,18 @@ export function AuthProvider({ children }) {
       idleTimeoutRef.current = timeout;
       setIdleTimeoutMs(timeout);
     }
-    const now = Date.now();
-    lastActivityRef.current = now;
-    lastHeartbeatRef.current = now;
   }, []);
+
+  /** Connexion, inscription ou reprise de session : l'horloge repart de zéro. */
+  const applySessionInfo = useCallback(
+    (sessionInfo) => {
+      applyIdleTimeout(sessionInfo);
+      const now = Date.now();
+      lastActivityRef.current = now;
+      lastHeartbeatRef.current = now;
+    },
+    [applyIdleTimeout],
+  );
 
   useEffect(() => {
     let active = true;
@@ -146,7 +154,9 @@ export function AuthProvider({ children }) {
         lastHeartbeatRef.current = now;
         try {
           const { data } = await api.post('/auth/activity');
-          applySessionInfo(data.data?.session);
+          // Ne pas remettre l'horloge locale à zéro : seul un geste réel de
+          // l'utilisateur le fait, sinon le délai réel dépasserait 15 minutes.
+          applyIdleTimeout(data.data?.session);
         } catch (error) {
           if (error.code === 'SESSION_IDLE_TIMEOUT') {
             await logout('idle');
@@ -176,7 +186,7 @@ export function AuthProvider({ children }) {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       clearInterval(timer);
     };
-  }, [status, logout, applySessionInfo]);
+  }, [status, logout, applyIdleTimeout]);
 
   const updateUser = useCallback((patch) => {
     setUser((previous) => (previous ? { ...previous, ...patch } : previous));

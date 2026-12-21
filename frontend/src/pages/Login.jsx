@@ -52,7 +52,15 @@ export function Login() {
       if (user.mustChangePassword) {
         navigate('/parametres', { replace: true });
       } else {
-        navigate(from && from.startsWith('/') ? from : '/tableau-de-bord', { replace: true });
+        // Uniquement un chemin interne (pas de redirection ouverte //exemple ou /\).
+        const safeFrom =
+          typeof from === 'string' &&
+          from.startsWith('/') &&
+          !from.startsWith('//') &&
+          !from.includes('\\')
+            ? from
+            : '/tableau-de-bord';
+        navigate(safeFrom, { replace: true });
       }
     } catch (error) {
       let hasFieldErrors = false;
@@ -84,9 +92,9 @@ export function Login() {
         'Aucun jeton d’authentification stocké dans le navigateur.',
       ]}
     >
-      <div className="card p-7 sm:p-9">
+      <div className="auth-card">
         <p className="eyebrow">Espace membre</p>
-        <h1 className="mt-3 font-display text-3xl text-brand-950 sm:text-4xl">Connexion</h1>
+        <h1 className="mt-4 font-display text-[2rem] leading-tight text-brand-950 sm:text-4xl">Connexion</h1>
         <p className="mt-3 text-base leading-relaxed text-ink-600">
           Accédez à votre tableau de bord et à vos démarches.
         </p>

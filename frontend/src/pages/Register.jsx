@@ -168,9 +168,9 @@ export function Register() {
         'Le droit de vote dépend des conditions adoptées par le REEM.',
       ]}
     >
-      <div className="card p-6 sm:p-9">
+      <div className="auth-card">
         <p className="eyebrow">Adhésion</p>
-        <h1 className="mt-3 font-display text-3xl text-brand-950 sm:text-4xl">
+        <h1 className="mt-4 font-display text-[2rem] leading-tight text-brand-950 sm:text-4xl">
           Créer mon dossier de membre
         </h1>
         <p className="mt-3 text-base leading-relaxed text-ink-600">

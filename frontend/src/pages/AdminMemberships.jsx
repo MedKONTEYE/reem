@@ -44,9 +44,13 @@ function TableShell({ columns, children, emptyLabel }) {
     <div className="card overflow-x-auto p-0">
       <table className="w-full min-w-[760px] border-collapse text-left text-sm">
         <thead>
-          <tr className="border-b border-sand-200 bg-sand-50">
+          <tr className="border-b border-sand-200 bg-brand-950">
             {columns.map((column) => (
-              <th key={column} scope="col" className="px-5 py-3.5 font-semibold text-ink-900">
+              <th
+                key={column}
+                scope="col"
+                className="px-5 py-4 text-[11px] font-bold tracking-[0.12em] text-gold-200 uppercase"
+              >
                 {column}
               </th>
             ))}
@@ -224,13 +228,28 @@ export function AdminMemberships() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
-      <p className="eyebrow">Administration</p>
-      <h1 className="mt-3 font-display text-4xl text-brand-950 sm:text-5xl">Adhésions &amp; cartes</h1>
-      <p className="prose-reem mt-4">
-        Examinez les demandes soumises par les élèves et étudiants, validez les adhésions et
-        gérez les cartes de membre délivrées. Toute décision est journalisée.
-      </p>
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:py-16">
+      <header className="section-dark relative overflow-hidden rounded-[2.25rem] bg-brand-950 p-8 text-white shadow-lift sm:p-10">
+        <div aria-hidden="true" className="texture-weave pointer-events-none absolute inset-0 opacity-70" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -right-16 h-72 w-72 rounded-full bg-gold-400/20 blur-[90px]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-28 -left-20 h-80 w-80 rounded-full bg-brand-500/25 blur-[100px]"
+        />
+        <div className="relative max-w-3xl">
+          <p className="eyebrow-light">Administration</p>
+          <h1 className="mt-4 font-display text-4xl leading-tight font-semibold text-white sm:text-5xl">
+            Adhésions &amp; cartes
+          </h1>
+          <p className="mt-4 text-base leading-relaxed text-brand-100/85">
+            Examinez les demandes soumises par les élèves et étudiants, validez les adhésions et
+            gérez les cartes de membre délivrées. Toute décision est journalisée.
+          </p>
+        </div>
+      </header>
 
       {error && (
         <div className="alert alert-error mt-8" role="alert">

@@ -25,7 +25,12 @@ export async function processProfilePhoto(memberId, inputBuffer, actorUserId, re
 
   let processed;
   try {
-    processed = await sharp(inputBuffer)
+    processed = await sharp(inputBuffer, {
+      // Refuse les images géantes (bombes de décompression) avant décodage.
+      limitInputPixels: 40_000_000,
+      sequentialRead: true,
+      failOn: 'error',
+    })
       .rotate()
       .resize(PHOTO_SIZE, PHOTO_SIZE, { fit: 'cover', position: 'attention' })
       .jpeg({ quality: 86 })
@@ -36,7 +41,7 @@ export async function processProfilePhoto(memberId, inputBuffer, actorUserId, re
 
   const dir = path.join(uploadRoot(), 'members', memberId);
   await fs.mkdir(dir, { recursive: true });
-  const fileName = `photo-${Date.now()}.jpg`;
+  const fileName = `photo-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.jpg`;
   const storageKey = path.join('members', memberId, fileName).split(path.sep).join('/');
   await fs.writeFile(path.join(dir, fileName), processed);
 

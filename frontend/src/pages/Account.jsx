@@ -89,18 +89,34 @@ export function Account() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:py-16">
-      <Link to="/tableau-de-bord" className="inline-flex items-center gap-2 text-sm font-semibold text-brand-800 hover:text-brand-900">
+    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:py-16">
+      <Link
+        to="/tableau-de-bord"
+        className="inline-flex items-center gap-2 rounded-full border border-brand-950/10 bg-white/70 px-4 py-2 text-sm font-semibold text-brand-900 shadow-sm transition-colors hover:border-gold-500/60 hover:bg-white"
+      >
         <Icon name="arrow-left" className="h-4 w-4" />
         Retour au tableau de bord
       </Link>
 
-      <header className="mt-6">
-        <p className="eyebrow">Mon compte</p>
-        <h1 className="mt-3 font-display text-4xl text-brand-950">Paramètres du compte</h1>
-        <p className="prose-reem mt-3">
-          Consultez vos informations et renforcez la sécurité de votre accès.
-        </p>
+      <header className="section-dark relative mt-6 overflow-hidden rounded-[2.25rem] bg-brand-950 p-8 text-white shadow-lift sm:p-10">
+        <div aria-hidden="true" className="texture-weave pointer-events-none absolute inset-0 opacity-70" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -right-16 h-72 w-72 rounded-full bg-gold-400/20 blur-[90px]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-28 -left-20 h-80 w-80 rounded-full bg-brand-500/25 blur-[100px]"
+        />
+        <div className="relative max-w-2xl">
+          <p className="eyebrow-light">Mon compte</p>
+          <h1 className="mt-4 font-display text-4xl leading-tight font-semibold text-white sm:text-5xl">
+            Paramètres du compte
+          </h1>
+          <p className="mt-4 text-base leading-relaxed text-brand-100/85">
+            Consultez vos informations et renforcez la sécurité de votre accès.
+          </p>
+        </div>
       </header>
 
       {user.mustChangePassword && (

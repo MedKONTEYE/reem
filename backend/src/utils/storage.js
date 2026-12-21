@@ -17,15 +17,24 @@ export function uploadRoot() {
  * toute tentative de sortir de la racine de stockage (path traversal).
  */
 export function resolveStoragePath(storageKey) {
-  if (typeof storageKey !== 'string' || storageKey.length === 0) {
+  if (typeof storageKey !== 'string' || storageKey.length === 0 || storageKey.includes('\0')) {
     throw AppError.notFound('Fichier introuvable.', 'FILE_NOT_FOUND');
+  }
+  // Une clé de stockage est toujours relative à la racine privée.
+  if (path.isAbsolute(storageKey)) {
+    throw AppError.forbidden('Chemin de fichier invalide.', 'INVALID_FILE_PATH');
   }
 
   const root = uploadRoot();
   const absolute = path.resolve(root, storageKey);
-  const prefix = `${root}${path.sep}`;
+  const relative = path.relative(root, absolute);
 
-  if (absolute !== root && !absolute.startsWith(prefix)) {
+  if (
+    relative === '' ||
+    relative === '..' ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  ) {
     throw AppError.forbidden('Chemin de fichier invalide.', 'INVALID_FILE_PATH');
   }
 
@@ -33,7 +42,7 @@ export function resolveStoragePath(storageKey) {
 }
 
 /** En-têtes adaptés à une image privée servie après contrôle d'accès. */
-export function sendImage(res, { buffer, mimeType, cacheControl = 'private, max-age=60' }) {
+export function sendImage(res, { buffer, mimeType, cacheControl = 'private, no-store' }) {
   res.set('Content-Type', mimeType);
   res.set('Content-Length', String(buffer.length));
   res.set('Cache-Control', cacheControl);

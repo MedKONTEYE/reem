@@ -173,11 +173,17 @@ async function expireMembership(membershipId) {
     if (!membership || membership.status !== 'ACTIVE') return;
 
     const now = new Date();
+    // Transition conditionnelle : un seul balayage concurrent expire l'adhésion.
+    const claimed = await tx.membership.updateMany({
+      where: { id: membershipId, status: 'ACTIVE' },
+      data: { status: 'EXPIRED', endedAt: now },
+    });
+    if (claimed.count === 0) return;
+
     await tx.membershipCard.updateMany({
       where: { membershipId, supersededAt: null, status: 'VALID' },
       data: { status: 'EXPIRED' },
     });
-    await tx.membership.update({ where: { id: membershipId }, data: { status: 'EXPIRED', endedAt: now } });
     await tx.member.update({ where: { id: membership.memberId }, data: { status: 'EXPIRED' } });
     await createNotification(tx, {
       userId: membership.member.userId,
@@ -233,6 +239,16 @@ export async function approveMembershipRequest(requestId, adminUserId, req = nul
     if (active) throw AppError.conflict('Ce membre possède déjà une adhésion active.', 'MEMBERSHIP_ALREADY_ACTIVE');
 
     const now = new Date();
+    // Réservation atomique de la demande : deux validations simultanées ne
+    // peuvent pas créer deux adhésions ni deux cartes.
+    const claimed = await tx.membershipRequest.updateMany({
+      where: { id: request.id, status: 'PENDING' },
+      data: { status: 'APPROVED', decidedById: adminUserId, decidedAt: now },
+    });
+    if (claimed.count === 0) {
+      throw AppError.conflict('Cette demande a déjà été traitée.', 'MEMBERSHIP_REQUEST_ALREADY_DECIDED');
+    }
+
     const membership = await tx.membership.create({
       data: {
         memberId: request.memberId,
@@ -247,10 +263,6 @@ export async function approveMembershipRequest(requestId, adminUserId, req = nul
 
     const card = await issueCard(tx, { membership, member: request.member, issuedById: adminUserId });
 
-    await tx.membershipRequest.update({
-      where: { id: request.id },
-      data: { status: 'APPROVED', decidedById: adminUserId, decidedAt: now },
-    });
     await tx.member.update({
       where: { id: request.memberId },
       data: { status: 'ACTIVE', validatedAt: now, validatedById: adminUserId, rejectionReason: null },
@@ -297,10 +309,14 @@ export async function rejectMembershipRequest(requestId, adminUserId, reason, re
     }
 
     const now = new Date();
-    const updated = await tx.membershipRequest.update({
-      where: { id: requestId },
+    const claimed = await tx.membershipRequest.updateMany({
+      where: { id: requestId, status: 'PENDING' },
       data: { status: 'REJECTED', decisionReason: reason, decidedById: adminUserId, decidedAt: now },
     });
+    if (claimed.count === 0) {
+      throw AppError.conflict('Cette demande a déjà été traitée.', 'MEMBERSHIP_REQUEST_ALREADY_DECIDED');
+    }
+    const updated = await tx.membershipRequest.findUniqueOrThrow({ where: { id: requestId } });
     await tx.member.update({
       where: { id: found.memberId },
       data: { status: 'REJECTED', rejectionReason: reason },
@@ -329,6 +345,8 @@ export async function rejectMembershipRequest(requestId, adminUserId, reason, re
 /** Nouvelle demande après un refus (l'historique du refus est conservé). */
 export async function resubmitMembershipRequest(memberId) {
   return prisma.$transaction(async (tx) => {
+    // Verrouille le dossier membre pour sérialiser les soumissions concurrentes.
+    await tx.$queryRaw`SELECT id FROM members WHERE id = ${memberId} FOR UPDATE`;
     const member = await tx.member.findUnique({ where: { id: memberId } });
     if (!member) throw AppError.notFound('Dossier de membre introuvable.', 'MEMBER_NOT_FOUND');
 
@@ -480,10 +498,14 @@ export async function suspendCard(cardId, adminUserId, reason, req = null) {
     if (found.status !== 'VALID') throw AppError.conflict('Seule une carte valide peut être suspendue.', 'CARD_NOT_VALID');
 
     const now = new Date();
-    const updated = await tx.membershipCard.update({
-      where: { id: cardId },
+    const claimed = await tx.membershipCard.updateMany({
+      where: { id: cardId, supersededAt: null, status: 'VALID' },
       data: { status: 'SUSPENDED', suspendedAt: now, statusReason: reason },
     });
+    if (claimed.count === 0) {
+      throw AppError.conflict('Seule une carte valide peut être suspendue.', 'CARD_NOT_VALID');
+    }
+    const updated = await tx.membershipCard.findUniqueOrThrow({ where: { id: cardId } });
     await tx.member.update({ where: { id: found.memberId }, data: { status: 'SUSPENDED' } });
     await createNotification(tx, {
       userId: found.member.userId,
@@ -510,10 +532,14 @@ export async function revokeCard(cardId, adminUserId, reason, req = null) {
     if (found.status === 'REVOKED') throw AppError.conflict('Cette carte est déjà révoquée.', 'CARD_ALREADY_REVOKED');
 
     const now = new Date();
-    const updated = await tx.membershipCard.update({
-      where: { id: cardId },
+    const claimed = await tx.membershipCard.updateMany({
+      where: { id: cardId, supersededAt: null, status: { not: 'REVOKED' } },
       data: { status: 'REVOKED', revokedAt: now, statusReason: reason },
     });
+    if (claimed.count === 0) {
+      throw AppError.conflict('Cette carte est déjà révoquée.', 'CARD_ALREADY_REVOKED');
+    }
+    const updated = await tx.membershipCard.findUniqueOrThrow({ where: { id: cardId } });
     await tx.member.update({ where: { id: found.memberId }, data: { status: 'REVOKED' } });
     await createNotification(tx, {
       userId: found.member.userId,
@@ -542,14 +568,18 @@ export async function reactivateCard(cardId, adminUserId, req = null) {
     if (found.supersededAt || found.status !== 'SUSPENDED') {
       throw AppError.conflict('Seule une carte suspendue (non remplacée) peut être réactivée.', 'CARD_NOT_SUSPENDED');
     }
-    if (found.membership.status === 'REVOKED' || found.membership.expiresAt <= new Date()) {
+    if (found.membership.status !== 'ACTIVE' || found.membership.expiresAt <= new Date()) {
       throw AppError.conflict('L’adhésion associée ne permet pas de réactiver cette carte.', 'MEMBERSHIP_NOT_ACTIVE');
     }
 
-    const updated = await tx.membershipCard.update({
-      where: { id: cardId },
+    const claimed = await tx.membershipCard.updateMany({
+      where: { id: cardId, supersededAt: null, status: 'SUSPENDED' },
       data: { status: 'VALID', suspendedAt: null, statusReason: null },
     });
+    if (claimed.count === 0) {
+      throw AppError.conflict('Seule une carte suspendue (non remplacée) peut être réactivée.', 'CARD_NOT_SUSPENDED');
+    }
+    const updated = await tx.membershipCard.findUniqueOrThrow({ where: { id: cardId } });
     await tx.member.update({ where: { id: found.memberId }, data: { status: 'ACTIVE' } });
     return updated;
   });
@@ -601,6 +631,8 @@ export async function requestRenewal(memberId) {
   await expireMemberships({ memberId });
 
   return prisma.$transaction(async (tx) => {
+    // Sérialise les demandes de renouvellement concurrentes pour un membre.
+    await tx.$queryRaw`SELECT id FROM members WHERE id = ${memberId} FOR UPDATE`;
     const membership = await latestMembership(tx, memberId);
     if (!membership) throw AppError.notFound('Aucune adhésion à renouveler.', 'MEMBERSHIP_NOT_FOUND');
 
@@ -647,11 +679,20 @@ export async function decideRenewal(renewalId, adminUserId, { approve, reason = 
     }
 
     const now = new Date();
+
+    // Réservation atomique de la décision (transition PENDING -> décidé).
+    const claimed = await tx.membershipRenewal.updateMany({
+      where: { id: renewalId, status: 'PENDING' },
+      data: approve
+        ? { status: 'APPROVED', decisionReason: reason, decidedById: adminUserId, decidedAt: now }
+        : { status: 'REJECTED', decisionReason: reason, decidedById: adminUserId, decidedAt: now },
+    });
+    if (claimed.count === 0) {
+      throw AppError.conflict('Cette demande de renouvellement a déjà été traitée.', 'RENEWAL_ALREADY_DECIDED');
+    }
+
     if (!approve) {
-      const updated = await tx.membershipRenewal.update({
-        where: { id: renewalId },
-        data: { status: 'REJECTED', decisionReason: reason, decidedById: adminUserId, decidedAt: now },
-      });
+      const updated = await tx.membershipRenewal.findUniqueOrThrow({ where: { id: renewalId } });
       await createNotification(tx, {
         userId: found.member.userId,
         type: 'MEMBERSHIP_REJECTED',
@@ -660,6 +701,31 @@ export async function decideRenewal(renewalId, adminUserId, { approve, reason = 
         link: '/ma-carte',
       });
       return updated;
+    }
+
+    // Renouvellement anticipé : l'ancienne adhésion encore active et ses
+    // cartes sont closes pour ne conserver qu'une seule adhésion active.
+    const previousActive = await tx.membership.findMany({
+      where: { memberId: found.memberId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    for (const previous of previousActive) {
+      await tx.membershipCard.updateMany({
+        where: {
+          membershipId: previous.id,
+          supersededAt: null,
+          status: { in: ['VALID', 'SUSPENDED'] },
+        },
+        data: {
+          supersededAt: now,
+          status: 'REVOKED',
+          statusReason: 'Adhésion renouvelée.',
+        },
+      });
+      await tx.membership.update({
+        where: { id: previous.id },
+        data: { status: 'EXPIRED', endedAt: now, statusReason: 'Adhésion renouvelée.' },
+      });
     }
 
     const membership = await tx.membership.create({
@@ -676,13 +742,7 @@ export async function decideRenewal(renewalId, adminUserId, { approve, reason = 
 
     const updated = await tx.membershipRenewal.update({
       where: { id: renewalId },
-      data: {
-        status: 'APPROVED',
-        decisionReason: reason,
-        decidedById: adminUserId,
-        decidedAt: now,
-        newMembershipId: membership.id,
-      },
+      data: { newMembershipId: membership.id },
     });
     await tx.member.update({
       where: { id: found.memberId },

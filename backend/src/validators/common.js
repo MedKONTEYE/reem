@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** Pagination standard, partagée par les futures routes de liste. */
 export const paginationSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../services/api.js';
 import { Icon } from './Icon.jsx';
 
@@ -17,6 +17,16 @@ export function PhotoUpload({ photoSrc = null, onUploaded }) {
   const [success, setSuccess] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [localPreview, setLocalPreview] = useState(null);
+  const objectUrlRef = useRef(null);
+
+  function releasePreview() {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+  }
+
+  useEffect(() => releasePreview, []);
 
   async function handleFile(event) {
     const file = event.target.files?.[0];
@@ -35,7 +45,10 @@ export function PhotoUpload({ photoSrc = null, onUploaded }) {
       return;
     }
 
-    setLocalPreview(URL.createObjectURL(file));
+    releasePreview();
+    const previewUrl = URL.createObjectURL(file);
+    objectUrlRef.current = previewUrl;
+    setLocalPreview(previewUrl);
     setSubmitting(true);
     try {
       const formData = new FormData();
@@ -46,6 +59,7 @@ export function PhotoUpload({ photoSrc = null, onUploaded }) {
       setSuccess('Votre photo a été mise à jour.');
       onUploaded?.(data.data.membership);
     } catch (requestError) {
+      releasePreview();
       setLocalPreview(null);
       setError(requestError.message);
     } finally {

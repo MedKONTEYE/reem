@@ -15,6 +15,9 @@ const schema = z
     DATABASE_URL: z.string().min(1, 'DATABASE_URL est requis'),
 
     CORS_ORIGIN: z.string().default('http://localhost:5173'),
+    // Proxys de confiance Express pour req.ip (rate limiting, audit).
+    // 'loopback' par défaut : seul un proxy local (Nginx/Caddy) est cru.
+    TRUST_PROXY: z.string().trim().min(1).default('loopback'),
 
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET doit faire au moins 32 caractères'),
     JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET doit faire au moins 32 caractères'),

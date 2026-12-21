@@ -44,7 +44,6 @@ export function errorHandler(err, req, res, next) {
       statusCode = 409;
       code = 'DUPLICATE_VALUE';
       message = 'Cette valeur existe déjà.';
-      details = { fields: err.meta?.target };
     } else if (err.code === 'P2025') {
       statusCode = 404;
       code = 'NOT_FOUND';

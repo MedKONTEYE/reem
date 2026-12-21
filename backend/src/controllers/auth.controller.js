@@ -133,30 +133,69 @@ export const register = asyncHandler(async (req, res) => {
 // ---------------------------------------------------------------------------
 export const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
-  const now = new Date();
 
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: {
-      id: true,
-      status: true,
-      passwordHash: true,
-      failedLoginCount: true,
-      lockedUntil: true,
-      deletedAt: true,
-    },
+  // Verrouillage de la ligne utilisateur pendant la vérification et la mise à
+  // jour du compteur : des tentatives parallèles ne peuvent pas contourner le
+  // seuil de verrouillage (pas de read-modify-write concurrent).
+  const outcome = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE email = ${email} FOR UPDATE`;
+
+    const user = await tx.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        status: true,
+        passwordHash: true,
+        failedLoginCount: true,
+        lockedUntil: true,
+        deletedAt: true,
+      },
+    });
+
+    if (!user || user.deletedAt) return { kind: 'unknown' };
+
+    const now = new Date();
+    if (user.lockedUntil && user.lockedUntil > now) {
+      return { kind: 'locked', userId: user.id, lockedUntil: user.lockedUntil };
+    }
+
+    const valid = await verifyPassword(user.passwordHash, password);
+
+    if (!valid) {
+      const attempts = user.failedLoginCount + 1;
+      const shouldLock = attempts >= env.AUTH_MAX_FAILED_ATTEMPTS;
+
+      await tx.user.update({
+        where: { id: user.id },
+        data: shouldLock
+          ? { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOCK_MS()) }
+          : { failedLoginCount: attempts },
+      });
+      return { kind: 'bad', userId: user.id, attempts, shouldLock };
+    }
+
+    if (user.status !== 'ACTIVE') {
+      return { kind: 'inactive', status: user.status };
+    }
+
+    await tx.user.update({
+      where: { id: user.id },
+      data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
+    });
+    return { kind: 'ok', userId: user.id };
   });
 
   // Compte inconnu : on consomme le même temps de calcul qu'un compte réel.
-  if (!user || user.deletedAt) {
+  if (outcome.kind === 'unknown') {
     await burnPasswordTime(password);
     await recordAudit({ action: 'AUTH_LOGIN_FAILED', req, metadata: { reason: 'unknown_account' } });
     throw AppError.unauthorized('Adresse électronique ou mot de passe incorrect.', 'INVALID_CREDENTIALS');
   }
 
-  if (user.lockedUntil && user.lockedUntil > now) {
-    const minutes = Math.max(1, Math.ceil((user.lockedUntil.getTime() - now.getTime()) / 60_000));
-    await recordAudit({ actorId: user.id, action: 'AUTH_LOGIN_BLOCKED', req });
+  if (outcome.kind === 'locked') {
+    const now = Date.now();
+    const minutes = Math.max(1, Math.ceil((outcome.lockedUntil.getTime() - now) / 60_000));
+    await recordAudit({ actorId: outcome.userId, action: 'AUTH_LOGIN_BLOCKED', req });
     throw new AppError(
       423,
       'ACCOUNT_LOCKED',
@@ -164,27 +203,15 @@ export const login = asyncHandler(async (req, res) => {
     );
   }
 
-  const valid = await verifyPassword(user.passwordHash, password);
-
-  if (!valid) {
-    const attempts = user.failedLoginCount + 1;
-    const shouldLock = attempts >= env.AUTH_MAX_FAILED_ATTEMPTS;
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: shouldLock
-        ? { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOCK_MS()) }
-        : { failedLoginCount: attempts },
-    });
-
+  if (outcome.kind === 'bad') {
     await recordAudit({
-      actorId: user.id,
+      actorId: outcome.userId,
       action: 'AUTH_LOGIN_FAILED',
       req,
-      metadata: { reason: 'bad_password', attempts },
+      metadata: { reason: 'bad_password', attempts: outcome.attempts },
     });
 
-    if (shouldLock) {
+    if (outcome.shouldLock) {
       throw new AppError(
         423,
         'ACCOUNT_LOCKED',
@@ -195,27 +222,22 @@ export const login = asyncHandler(async (req, res) => {
     throw AppError.unauthorized('Adresse électronique ou mot de passe incorrect.', 'INVALID_CREDENTIALS');
   }
 
-  if (user.status !== 'ACTIVE') {
+  if (outcome.kind === 'inactive') {
     throw AppError.forbidden(
-      STATUS_MESSAGES[user.status] ?? 'Ce compte n’est pas actif.',
-      `ACCOUNT_${user.status}`,
+      STATUS_MESSAGES[outcome.status] ?? 'Ce compte n’est pas actif.',
+      `ACCOUNT_${outcome.status}`,
     );
   }
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
-  });
-
-  const { session, refreshToken } = await createSession(user.id, req);
+  const { session, refreshToken } = await createSession(outcome.userId, req);
   setAuthCookies(res, {
-    accessToken: signAccessToken(user.id, session.id),
+    accessToken: signAccessToken(outcome.userId, session.id),
     refreshToken,
   });
 
-  await recordAudit({ actorId: user.id, action: 'AUTH_LOGIN', req });
+  await recordAudit({ actorId: outcome.userId, action: 'AUTH_LOGIN', req });
 
-  const profile = profileOrFail(await loadUserProfile(user.id));
+  const profile = profileOrFail(await loadUserProfile(outcome.userId));
   return ok(res, { user: profile, session: idleSessionInfo() });
 });
 
@@ -239,6 +261,15 @@ export const refresh = asyncHandler(async (req, res) => {
     session.user.deletedAt
   ) {
     clearAuthCookies(res);
+    throw AppError.unauthorized('Session expirée. Reconnectez-vous.', 'SESSION_EXPIRED');
+  }
+
+  // Réutilisation d'un ancien refresh token (déjà tourné) : le jeton est
+  // probablement volé ou rejoué. On révoque immédiatement toute la session.
+  if (session.refreshTokenHash !== sha256(token)) {
+    await revokeSession(session.id);
+    clearAuthCookies(res);
+    await recordAudit({ actorId: session.user.id, action: 'AUTH_REFRESH_TOKEN_REUSE', req });
     throw AppError.unauthorized('Session expirée. Reconnectez-vous.', 'SESSION_EXPIRED');
   }
 

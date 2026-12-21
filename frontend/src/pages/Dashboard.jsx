@@ -77,6 +77,9 @@ export function Dashboard() {
   const member = user.member;
   const firstName = member?.firstName ?? user.email.split('@')[0];
   const membership = MEMBERSHIP[member?.status] ?? null;
+  const initials = member
+    ? `${member.firstName?.[0] ?? ''}${member.lastName?.[0] ?? ''}`.toUpperCase()
+    : user.email?.[0]?.toUpperCase() ?? '?';
 
   async function handleLogout() {
     setSigningOut(true);
@@ -89,15 +92,55 @@ export function Dashboard() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
-      <header className="max-w-3xl">
-        <p className="eyebrow">Espace personnel</p>
-        <h1 className="mt-3 font-display text-4xl text-brand-950 sm:text-5xl">
-          Bonjour, {firstName}.
-        </h1>
-        <p className="prose-reem mt-4">
-          Retrouvez ici l’état de votre dossier, vos accès et les démarches utiles au quotidien.
-        </p>
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:py-16">
+      {/* ------------------------------------------------------------ En-tête */}
+      <header className="section-dark relative overflow-hidden rounded-[2.25rem] bg-brand-950 p-7 text-white shadow-lift sm:p-10">
+        <div aria-hidden="true" className="texture-weave pointer-events-none absolute inset-0 opacity-70" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 right-0 h-72 w-72 rounded-full bg-gold-400/20 blur-[90px]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-32 -left-16 h-80 w-80 rounded-full bg-brand-500/25 blur-[100px]"
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-8">
+          <div className="max-w-2xl">
+            <p className="eyebrow-light">Espace personnel</p>
+            <h1 className="mt-4 font-display text-4xl leading-[1.05] font-semibold text-white sm:text-5xl">
+              Bonjour, <span className="italic text-gold-400">{firstName}</span>.
+            </h1>
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-brand-100/85">
+              Retrouvez ici l’état de votre dossier, vos accès et les démarches utiles au quotidien.
+            </p>
+            {member && (
+              <div className="mt-6 flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-xs font-semibold text-brand-100">
+                  <Icon name="id-card" className="h-3.5 w-3.5 text-gold-400" />
+                  N° {member.memberNumber}
+                </span>
+                {membership && (
+                  <span className={`badge ${membership.badge}`}>
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+                    {membership.label}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="hidden flex-col items-center gap-2.5 rounded-[1.75rem] border border-white/15 bg-white/[0.06] px-6 py-5 text-center backdrop-blur-sm sm:flex"
+          >
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-gold-300 to-gold-500 font-display text-2xl font-bold text-brand-950 ring-4 ring-white/10">
+              {initials}
+            </span>
+            <span className="text-[10px] font-bold tracking-[0.18em] text-gold-300 uppercase">
+              Membre du REEM
+            </span>
+          </div>
+        </div>
       </header>
 
       {user.mustChangePassword && (
@@ -116,25 +159,22 @@ export function Dashboard() {
         </div>
       )}
 
-      <div className="mt-10 grid gap-6 lg:grid-cols-[1.55fr_1fr]">
+      <div className="mt-8 grid gap-6 lg:grid-cols-[1.55fr_1fr]">
         <div className="space-y-6">
           {/* --------------------------------------------------------- Adhésion */}
-          <section className="card" aria-labelledby="adhesion-titre">
+          <section className="card overflow-hidden" aria-labelledby="adhesion-titre">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h2 id="adhesion-titre" className="font-display text-2xl text-brand-950">
+                <h2 id="adhesion-titre" className="font-display text-2xl font-semibold text-brand-950">
                   Mon adhésion
                 </h2>
-                <p className="mt-1 text-sm text-ink-600">
+                <p className="mt-1.5 text-sm text-ink-600">
                   Dossier suivi par le secrétariat général du REEM.
                 </p>
               </div>
               {membership && (
                 <span className={`badge ${membership.badge}`}>
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-current"
-                  />
+                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
                   {membership.label}
                 </span>
               )}
@@ -142,37 +182,41 @@ export function Dashboard() {
 
             {member ? (
               <>
-                <dl className="mt-6 grid gap-5 sm:grid-cols-2">
-                  <div>
-                    <dt className="text-sm font-medium text-ink-600">Numéro de membre</dt>
-                    <dd className="mt-1 font-mono text-base font-semibold tracking-wide text-ink-900">
+                <dl className="mt-7 grid gap-x-6 gap-y-5 sm:grid-cols-2">
+                  <div className="rounded-2xl bg-sand-50 px-4 py-3.5">
+                    <dt className="text-[11px] font-bold tracking-[0.12em] text-ink-600 uppercase">
+                      Numéro de membre
+                    </dt>
+                    <dd className="mt-1 font-mono text-base font-semibold tracking-wide text-brand-950">
                       {member.memberNumber}
                     </dd>
                   </div>
-                  <div>
-                    <dt className="text-sm font-medium text-ink-600">Nom complet</dt>
+                  <div className="rounded-2xl bg-sand-50 px-4 py-3.5">
+                    <dt className="text-[11px] font-bold tracking-[0.12em] text-ink-600 uppercase">
+                      Nom complet
+                    </dt>
                     <dd className="mt-1 text-base text-ink-900">
                       {member.firstName} {member.lastName}
                     </dd>
                   </div>
-                  <div>
-                    <dt className="text-sm font-medium text-ink-600">Niveau d’études</dt>
+                  <div className="sm:px-1">
+                    <dt className="text-xs font-semibold text-ink-600">Niveau d’études</dt>
                     <dd className="mt-1 text-base text-ink-900">
                       {LEVEL_LABELS[member.level] ?? member.level}
                     </dd>
                   </div>
-                  <div>
-                    <dt className="text-sm font-medium text-ink-600">Établissement</dt>
+                  <div className="sm:px-1">
+                    <dt className="text-xs font-semibold text-ink-600">Établissement</dt>
                     <dd className="mt-1 text-base text-ink-900">
                       {member.institution || 'Non renseigné'}
                     </dd>
                   </div>
-                  <div>
-                    <dt className="text-sm font-medium text-ink-600">Année d’inscription</dt>
+                  <div className="sm:px-1">
+                    <dt className="text-xs font-semibold text-ink-600">Année d’inscription</dt>
                     <dd className="mt-1 text-base text-ink-900">{member.joinedYear}</dd>
                   </div>
-                  <div>
-                    <dt className="text-sm font-medium text-ink-600">Validation</dt>
+                  <div className="sm:px-1">
+                    <dt className="text-xs font-semibold text-ink-600">Validation</dt>
                     <dd className="mt-1 text-base text-ink-900">
                       {member.validatedAt ? formatDate(member.validatedAt) : 'En cours d’examen'}
                     </dd>
@@ -180,7 +224,7 @@ export function Dashboard() {
                 </dl>
 
                 {member.status === 'PENDING' && (
-                  <p className="mt-6 rounded-2xl bg-sand-50 p-4 text-sm leading-relaxed text-ink-700">
+                  <p className="mt-6 rounded-2xl border border-gold-600/25 bg-gold-200/40 p-4 text-sm leading-relaxed text-ink-800">
                     Votre dossier a bien été enregistré. Le secrétariat général vérifie les
                     informations avant de valider l’adhésion. Vous serez informé de la décision.
                   </p>
@@ -195,19 +239,24 @@ export function Dashboard() {
           </section>
 
           {(user.permissions?.includes('members:read') || user.permissions?.includes('cards:read')) && (
-            <section className="card-interactive group flex items-center justify-between gap-4" aria-label="Administration des adhésions">
+            <section
+              className="card-interactive group flex flex-wrap items-center justify-between gap-4"
+              aria-label="Administration des adhésions"
+            >
               <div className="flex items-center gap-4">
-                <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-brand-100 text-brand-900">
+                <span className="flex h-12 w-12 flex-none items-center justify-center rounded-2xl bg-brand-950 text-gold-300 transition-colors group-hover:bg-gold-400 group-hover:text-brand-950">
                   <Icon name="users" className="h-5 w-5" />
                 </span>
                 <div>
-                  <h2 className="text-base font-semibold text-ink-900">Administration des adhésions</h2>
+                  <h2 className="font-display text-lg font-semibold text-brand-950">
+                    Administration des adhésions
+                  </h2>
                   <p className="mt-0.5 text-sm text-ink-600">
                     Demandes d’adhésion, cartes de membre et renouvellements.
                   </p>
                 </div>
               </div>
-              <Link to="/admin/adhesions" className="btn-primary flex-none">
+              <Link to="/admin/adhesions" className="btn-primary flex-none px-5 py-2.5">
                 Gérer
                 <Icon name="arrow-right" className="h-4 w-4" />
               </Link>
@@ -215,19 +264,24 @@ export function Dashboard() {
           )}
 
           {user.permissions?.includes('users:manage') && (
-            <section className="card-interactive group flex items-center justify-between gap-4" aria-label="Gestion des utilisateurs">
+            <section
+              className="card-interactive group flex flex-wrap items-center justify-between gap-4"
+              aria-label="Gestion des utilisateurs"
+            >
               <div className="flex items-center gap-4">
-                <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-brand-100 text-brand-900">
+                <span className="flex h-12 w-12 flex-none items-center justify-center rounded-2xl bg-brand-950 text-gold-300 transition-colors group-hover:bg-gold-400 group-hover:text-brand-950">
                   <Icon name="lock" className="h-5 w-5" />
                 </span>
                 <div>
-                  <h2 className="text-base font-semibold text-ink-900">Gestion des utilisateurs</h2>
+                  <h2 className="font-display text-lg font-semibold text-brand-950">
+                    Gestion des utilisateurs
+                  </h2>
                   <p className="mt-0.5 text-sm text-ink-600">
                     Comptes, rôles, blocage et mots de passe.
                   </p>
                 </div>
               </div>
-              <Link to="/admin/utilisateurs" className="btn-primary flex-none">
+              <Link to="/admin/utilisateurs" className="btn-primary flex-none px-5 py-2.5">
                 Gérer
                 <Icon name="arrow-right" className="h-4 w-4" />
               </Link>
@@ -236,21 +290,25 @@ export function Dashboard() {
 
           {/* ------------------------------------------------------ Accès rapides */}
           <section aria-labelledby="acces-titre">
-            <h2 id="acces-titre" className="font-display text-2xl text-brand-950">
+            <h2 id="acces-titre" className="font-display text-2xl font-semibold text-brand-950">
               Accès rapides
             </h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {QUICK_LINKS.map((link) => (
-                <Link key={link.to} to={link.to} className="card-interactive group flex gap-4 p-5">
-                  <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-brand-100 text-brand-900">
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  className="group flex gap-4 rounded-[1.5rem] border border-sand-200/90 bg-white p-5 shadow-soft transition duration-300 hover:-translate-y-0.5 hover:border-gold-500/60 hover:shadow-lift"
+                >
+                  <span className="flex h-11 w-11 flex-none items-center justify-center rounded-2xl bg-sand-100 text-brand-900 transition-colors group-hover:bg-brand-950 group-hover:text-gold-300">
                     <Icon name={link.icon} className="h-5 w-5" />
                   </span>
                   <span>
-                    <span className="flex items-center gap-1.5 text-base font-semibold text-ink-900">
+                    <span className="flex items-center gap-2 font-display text-lg leading-snug font-semibold text-brand-950">
                       {link.title}
                       <Icon
                         name="arrow-right"
-                        className="h-4 w-4 text-brand-700 transition-transform group-hover:translate-x-0.5"
+                        className="h-4 w-4 text-gold-600 transition-transform group-hover:translate-x-0.5"
                       />
                     </span>
                     <span className="mt-1 block text-sm leading-relaxed text-ink-600">
@@ -266,20 +324,28 @@ export function Dashboard() {
         {/* ------------------------------------------------------------ Colonne */}
         <div className="space-y-6">
           <section className="card" aria-labelledby="compte-titre">
-            <h2 id="compte-titre" className="font-display text-2xl text-brand-950">
-              Mon compte
-            </h2>
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-brand-950 font-display text-base font-bold text-gold-300"
+              >
+                {initials}
+              </span>
+              <h2 id="compte-titre" className="font-display text-2xl font-semibold text-brand-950">
+                Mon compte
+              </h2>
+            </div>
             <dl className="mt-5 space-y-4 text-sm">
               <div>
-                <dt className="font-medium text-ink-600">Adresse électronique</dt>
-                <dd className="mt-0.5 break-words text-ink-900">{user.email}</dd>
+                <dt className="text-xs font-semibold text-ink-600">Adresse électronique</dt>
+                <dd className="mt-1 break-words font-medium text-ink-900">{user.email}</dd>
               </div>
               <div>
-                <dt className="font-medium text-ink-600">Dernière connexion</dt>
-                <dd className="mt-0.5 text-ink-900">{formatDateTime(user.lastLoginAt)}</dd>
+                <dt className="text-xs font-semibold text-ink-600">Dernière connexion</dt>
+                <dd className="mt-1 text-ink-900">{formatDateTime(user.lastLoginAt)}</dd>
               </div>
               <div>
-                <dt className="font-medium text-ink-600">Rôles</dt>
+                <dt className="text-xs font-semibold text-ink-600">Rôles</dt>
                 <dd className="mt-2 flex flex-wrap gap-2">
                   {user.roles.map((role) => (
                     <span key={role.key} className="badge badge-neutral">
@@ -295,33 +361,43 @@ export function Dashboard() {
             </Link>
           </section>
 
-          <section className="rounded-3xl bg-brand-950 p-6 text-brand-50" aria-labelledby="securite-titre">
-            <h2 id="securite-titre" className="font-display text-2xl text-white">
-              Session sécurisée
-            </h2>
-            <ul className="mt-4 space-y-3 text-sm leading-relaxed text-brand-100">
-              <li className="flex items-start gap-2">
-                <Icon name="check" className="mt-0.5 h-4 w-4 flex-none text-gold-400" />
-                Cookies httpOnly : aucun jeton lisible par le navigateur.
-              </li>
-              <li className="flex items-start gap-2">
-                <Icon name="check" className="mt-0.5 h-4 w-4 flex-none text-gold-400" />
-                Renouvellement automatique de la session, sans stockage local.
-              </li>
-              <li className="flex items-start gap-2">
-                <Icon name="check" className="mt-0.5 h-4 w-4 flex-none text-gold-400" />
-                Journalisation des connexions et des opérations sensibles.
-              </li>
-            </ul>
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={signingOut}
-              className="btn-outline-light mt-6 w-full"
-            >
-              <Icon name="logout" className="h-4 w-4" />
-              {signingOut ? 'Déconnexion…' : 'Se déconnecter'}
-            </button>
+          <section
+            className="section-dark relative overflow-hidden rounded-3xl bg-brand-950 p-6 text-brand-50 shadow-lift"
+            aria-labelledby="securite-titre"
+          >
+            <div aria-hidden="true" className="texture-weave pointer-events-none absolute inset-0 opacity-60" />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-gold-400/20 blur-3xl"
+            />
+            <div className="relative">
+              <h2 id="securite-titre" className="font-display text-2xl font-semibold text-white">
+                Session sécurisée
+              </h2>
+              <ul className="mt-4 space-y-3 text-sm leading-relaxed text-brand-100/90">
+                <li className="flex items-start gap-2.5">
+                  <Icon name="check" className="mt-0.5 h-4 w-4 flex-none text-gold-400" />
+                  Cookies httpOnly : aucun jeton lisible par le navigateur.
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Icon name="check" className="mt-0.5 h-4 w-4 flex-none text-gold-400" />
+                  Renouvellement automatique de la session, sans stockage local.
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Icon name="check" className="mt-0.5 h-4 w-4 flex-none text-gold-400" />
+                  Journalisation des connexions et des opérations sensibles.
+                </li>
+              </ul>
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={signingOut}
+                className="btn-outline-light mt-6 w-full"
+              >
+                <Icon name="logout" className="h-4 w-4" />
+                {signingOut ? 'Déconnexion…' : 'Se déconnecter'}
+              </button>
+            </div>
           </section>
         </div>
       </div>

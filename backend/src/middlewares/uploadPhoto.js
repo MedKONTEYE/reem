@@ -28,8 +28,14 @@ export function handlePhotoUpload(req, res, next) {
       }
       return next();
     }
+    if (error instanceof AppError) {
+      return next(error);
+    }
     if (error.code === 'LIMIT_FILE_SIZE') {
       return next(AppError.unprocessable('La photo ne peut pas dépasser 5 Mo.', 'PHOTO_TOO_LARGE'));
+    }
+    if (error instanceof multer.MulterError || error.name === 'MulterError') {
+      return next(AppError.badRequest('Téléversement de photo invalide.', 'INVALID_PHOTO_UPLOAD'));
     }
     return next(error);
   });

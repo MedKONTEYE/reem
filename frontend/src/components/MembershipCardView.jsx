@@ -27,28 +27,48 @@ export function MembershipCardView({ member, card, status, photoSrc = null, clas
 
   return (
     <article
-      className={`relative mx-auto w-full max-w-[660px] overflow-hidden rounded-3xl bg-white shadow-lift ring-1 ring-sand-200 ${className}`}
+      className={`relative mx-auto w-full max-w-[660px] overflow-hidden rounded-3xl bg-[#fffdf8] shadow-lift ring-1 ring-sand-200 ${className}`}
       aria-label={`Carte de membre de ${fullName}, statut : ${meta.label}`}
     >
       {/* Bandeau */}
-      <div className="flex items-center gap-4 bg-[#2B6DE0] px-5 py-4 text-white sm:px-6">
-        <span className="flex flex-none items-center justify-center rounded-2xl bg-white p-1.5 shadow-sm">
-          <img src={logoUrl} alt="" aria-hidden="true" className="h-12 w-12 rounded-xl object-contain sm:h-14 sm:w-14" width="56" height="56" />
+      <div className="texture-weave relative flex items-center gap-3 overflow-hidden bg-brand-950 px-5 py-5 text-white sm:gap-4 sm:px-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -right-12 h-48 w-48 rounded-full border border-gold-400/25"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-10 -right-2 h-32 w-32 rounded-full border border-gold-400/20"
+        />
+        <span className="relative flex flex-none items-center justify-center rounded-2xl bg-white p-1.5 shadow-md ring-2 ring-gold-400/70">
+          <img
+            src={logoUrl}
+            alt=""
+            aria-hidden="true"
+            className="h-11 w-11 rounded-xl object-contain sm:h-14 sm:w-14"
+            width="56"
+            height="56"
+          />
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="font-display text-xl font-bold tracking-tight sm:text-2xl">CARTE DE MEMBRE</p>
-          <p className="truncate text-xs text-gold-200 sm:text-sm">
+        <div className="relative min-w-0 flex-1">
+          <p className="font-display text-lg leading-tight font-bold tracking-tight sm:text-2xl">
+            CARTE DE MEMBRE
+          </p>
+          <p className="truncate text-[11px] font-medium text-gold-200 sm:text-sm">
             Rassemblement des Élèves et Étudiants de Missirah
           </p>
         </div>
-        <div className="flex flex-none flex-col items-end gap-1.5">
+        <div className="relative flex flex-none flex-col items-end gap-1.5">
           <span className={`badge ${meta.pill}`}>{meta.label}</span>
-          <span className="hidden text-[11px] font-semibold tracking-wider text-white uppercase sm:block">
+          <span className="hidden text-[11px] font-semibold tracking-wider text-gold-200 uppercase sm:block">
             Membre du REEM
           </span>
         </div>
       </div>
-      <div className="h-1.5 bg-gold-500" aria-hidden="true" />
+      <div
+        className="h-1.5 bg-gradient-to-r from-gold-600 via-gold-400 to-gold-600"
+        aria-hidden="true"
+      />
 
       {/* Corps */}
       <div className="flex gap-4 px-5 py-5 sm:gap-5 sm:px-6">
@@ -70,32 +90,32 @@ export function MembershipCardView({ member, card, status, photoSrc = null, clas
 
         <dl className="min-w-0 flex-1 space-y-3 text-sm">
           <div>
-            <dt className="text-[11px] font-semibold tracking-wider text-ink-600 uppercase">Nom et prénom</dt>
-            <dd className="text-lg leading-snug font-bold break-words text-ink-900">
+            <dt className="text-[10px] font-bold tracking-[0.14em] text-ink-600 uppercase">Nom et prénom</dt>
+            <dd className="text-lg leading-snug font-bold break-words text-brand-950">
               {fullName}
             </dd>
           </div>
           <div>
-            <dt className="text-[11px] font-semibold tracking-wider text-ink-600 uppercase">Établissement</dt>
+            <dt className="text-[10px] font-bold tracking-[0.14em] text-ink-600 uppercase">Établissement</dt>
             <dd className="text-base leading-snug break-words text-ink-900">{member.institution || 'Non renseigné'}</dd>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <dt className="text-[11px] font-semibold tracking-wider text-ink-600 uppercase">Niveau d’études</dt>
+              <dt className="text-[10px] font-bold tracking-[0.14em] text-ink-600 uppercase">Niveau d’études</dt>
               <dd className="text-base leading-snug break-words text-ink-900">{member.levelLabel ?? member.level}</dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold tracking-wider text-ink-600 uppercase">Filière</dt>
+              <dt className="text-[10px] font-bold tracking-[0.14em] text-ink-600 uppercase">Filière</dt>
               <dd className="text-base leading-snug break-words text-ink-900">{fieldOfStudy || 'Non renseignée'}</dd>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 border-t border-sand-200 pt-3">
             <div>
-              <dt className="text-[11px] font-semibold tracking-wider text-ink-600 uppercase">Délivrée le</dt>
+              <dt className="text-[10px] font-bold tracking-[0.14em] text-ink-600 uppercase">Délivrée le</dt>
               <dd className="text-sm font-semibold text-ink-900">{formatDate(card.issuedAt)}</dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold tracking-wider text-ink-600 uppercase">Expire le</dt>
+              <dt className="text-[10px] font-bold tracking-[0.14em] text-ink-600 uppercase">Expire le</dt>
               <dd className="text-sm font-semibold text-ink-900">{formatDate(card.expiresAt)}</dd>
             </div>
           </div>
@@ -105,7 +125,7 @@ export function MembershipCardView({ member, card, status, photoSrc = null, clas
       {/* Pied de carte */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sand-200 bg-sand-50 px-5 py-3 sm:px-6">
         <p className="font-mono text-sm font-bold tracking-wide text-brand-900">N° de carte : {card.cardNumber}</p>
-        <p className="text-xs font-semibold tracking-wider text-ink-600 uppercase">Membre du REEM</p>
+        <p className="text-[10px] font-bold tracking-[0.16em] text-ink-600 uppercase">Membre du REEM</p>
       </div>
 
       {/* Filigrane si la carte n’est plus présentable comme valide */}

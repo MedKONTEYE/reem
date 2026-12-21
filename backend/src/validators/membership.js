@@ -32,7 +32,7 @@ export const listRequestsQuerySchema = z.object({
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
     z.string().trim().max(120).optional(),
   ),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
@@ -42,7 +42,7 @@ export const listCardsQuerySchema = z.object({
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
     z.string().trim().max(120).optional(),
   ),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
@@ -58,6 +58,6 @@ export const renewalDecisionSchema = z
 
 export const listRenewalsQuerySchema = z.object({
   status: statusSchema(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });

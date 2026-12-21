@@ -26,8 +26,8 @@ const HEIGHT = 964;
 
 const COLORS = {
   brand950: '#022c1d',
-  // Bleu clair repris de l'identité du logo officiel du REEM (bandeau de la carte)
-  bandBlue: '#2B6DE0',
+  // Bandeau vert institutionnel assorti à l'identité visuelle de la plateforme.
+  bandGreen: '#022c1d',
   brand800: '#065f3d',
   gold: '#f2b441',
   goldLight: '#FDE68A',
@@ -108,13 +108,16 @@ function formatDate(value) {
   return new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(value));
 }
 
+const PHOTO_DATA_URI_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
 async function readPhotoDataUri(card) {
   const photoFile = card.member?.profilePhoto;
   if (!photoFile?.storageKey) return null;
+  // N'intègre jamais un type MIME arbitraire dans le SVG intermédiaire.
+  if (!PHOTO_DATA_URI_MIMES.has(photoFile.mimeType)) return null;
   try {
     const buffer = await fs.readFile(resolveStoragePath(photoFile.storageKey));
-    const mime = photoFile.mimeType || 'image/jpeg';
-    return `data:${mime};base64,${buffer.toString('base64')}`;
+    return `data:${photoFile.mimeType};base64,${buffer.toString('base64')}`;
   } catch {
     return null;
   }
@@ -169,10 +172,14 @@ export async function generateCardImage(card) {
   </defs>
   <g clip-path="url(#cardClip)">
     <rect x="0" y="0" width="${WIDTH}" height="${HEIGHT}" fill="${COLORS.white}"/>
-    <rect x="0" y="0" width="${WIDTH}" height="238" fill="${COLORS.bandBlue}"/>
+    <rect x="0" y="0" width="${WIDTH}" height="238" fill="${COLORS.bandGreen}"/>
+    <g opacity="0.35" fill="none" stroke="${COLORS.gold}" stroke-width="4">
+      <circle cx="1436" cy="60" r="190"/>
+      <circle cx="1436" cy="60" r="130"/>
+    </g>
     <rect x="0" y="238" width="${WIDTH}" height="14" fill="${COLORS.gold}"/>
 
-    <rect x="48" y="26" width="192" height="198" rx="28" fill="${COLORS.white}"/>
+    <rect x="48" y="26" width="192" height="198" rx="28" fill="${COLORS.white}" stroke="${COLORS.gold}" stroke-width="5"/>
     ${logoHref
       ? `<image href="${logoHref}" x="58" y="36" width="172" height="178" preserveAspectRatio="xMidYMid meet"/>`
       : `<text x="144" y="140" text-anchor="middle" font-family="Georgia, serif" font-size="44" font-weight="bold" fill="${COLORS.brand800}">REEM</text>`}

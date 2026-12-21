@@ -67,12 +67,23 @@ export async function authenticate(req, res, next) {
     return next(AppError.unauthorized('Session expirée ou invalide.', code));
   }
 
+  // Un jeton valide doit porter un sujet et un identifiant de session non vides.
+  if (
+    typeof payload?.sub !== 'string' ||
+    payload.sub.length === 0 ||
+    typeof payload?.jti !== 'string' ||
+    payload.jti.length === 0
+  ) {
+    return next(AppError.unauthorized('Session expirée ou invalide.', 'INVALID_TOKEN'));
+  }
+
   try {
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
         id: true,
         status: true,
+        mustChangePassword: true,
         deletedAt: true,
         member: { select: { id: true, status: true } },
         userRoles: {
@@ -104,49 +115,59 @@ export async function authenticate(req, res, next) {
 
     // Le jeton d'accès porte l'identifiant de session (jti). Vérifier son état
     // rend la déconnexion et la révocation immédiates, sans attendre 15 minutes.
-    if (payload.jti) {
-      const session = await prisma.session.findUnique({
-        where: { id: payload.jti },
-        select: { id: true, userId: true, revokedAt: true, expiresAt: true, lastUsedAt: true, createdAt: true },
+    const session = await prisma.session.findUnique({
+      where: { id: payload.jti },
+      select: { id: true, userId: true, revokedAt: true, expiresAt: true, lastUsedAt: true, createdAt: true },
+    });
+
+    if (
+      !session ||
+      session.userId !== user.id ||
+      session.revokedAt ||
+      session.expiresAt <= new Date()
+    ) {
+      throw AppError.unauthorized('Session close. Reconnectez-vous.', 'SESSION_EXPIRED');
+    }
+
+    // Inactivité prolongée : la session est révoquée définitivement, le
+    // refresh token ne peut donc pas la relancer.
+    if (isSessionIdleExpired(session)) {
+      await prisma.session.updateMany({
+        where: { id: session.id, revokedAt: null },
+        data: { revokedAt: new Date() },
       });
+      throw AppError.unauthorized(sessionIdleTimeoutMessage(), SESSION_IDLE_TIMEOUT_CODE);
+    }
 
-      if (
-        !session ||
-        session.userId !== user.id ||
-        session.revokedAt ||
-        session.expiresAt <= new Date()
-      ) {
-        // eslint-disable-next-line no-console
-        console.log('DIAG-SESSION-EXPIRED', process.pid, req.originalUrl, JSON.stringify(session), new Date().toISOString());
-        throw AppError.unauthorized('Session close. Reconnectez-vous.', 'SESSION_EXPIRED');
-      }
-
-      // Inactivité prolongée : la session est révoquée définitivement, le
-      // refresh token ne peut donc pas la relancer.
-      if (isSessionIdleExpired(session)) {
-        // eslint-disable-next-line no-console
-        console.log('DIAG-IDLE', process.pid, req.originalUrl, JSON.stringify(session), new Date().toISOString());
+    // Toute requête authentifiée compte comme une activité : on rafraîchit
+    // l'horloge d'inactivité (au plus une fois par minute).
+    const lastActivity = sessionLastActivityAt(session);
+    if (!lastActivity || Date.now() - new Date(lastActivity).getTime() > SESSION_TOUCH_THROTTLE_MS) {
+      try {
         await prisma.session.updateMany({
           where: { id: session.id, revokedAt: null },
-          data: { revokedAt: new Date() },
+          data: { lastUsedAt: new Date() },
         });
-        throw AppError.unauthorized(sessionIdleTimeoutMessage(), SESSION_IDLE_TIMEOUT_CODE);
+      } catch {
+        // Le marquage d'activité est best-effort : il ne doit pas bloquer la requête.
       }
+    }
 
-      // Toute requête authentifiée compte comme une activité : on rafraîchit
-      // l'horloge d'inactivité (au plus une fois par minute).
-      const lastActivity = sessionLastActivityAt(session);
-      if (!lastActivity || Date.now() - new Date(lastActivity).getTime() > SESSION_TOUCH_THROTTLE_MS) {
-        // eslint-disable-next-line no-console
-        console.log('DIAG-TOUCH-FIRE', process.pid, req.originalUrl, session.id, 'last=', lastActivity?.toISOString?.() ?? lastActivity, 'created=', session.createdAt?.toISOString?.() ?? session.createdAt, 'now=', new Date().toISOString());
-        try {
-          await prisma.session.updateMany({
-            where: { id: session.id, revokedAt: null },
-            data: { lastUsedAt: new Date() },
-          });
-        } catch {
-          // Le marquage d'activité est best-effort : il ne doit pas bloquer la requête.
-        }
+    // Un mot de passe réinitialisé par l'administration doit être changé avant
+    // d'accéder au reste de l'API (défense côté serveur, pas seulement UI).
+    if (user.mustChangePassword) {
+      const pathname = (req.originalUrl ?? req.url ?? '').split('?')[0];
+      const allowed = new Set([
+        '/api/auth/me',
+        '/api/auth/change-password',
+        '/api/auth/logout',
+        '/api/auth/activity',
+      ]);
+      if (!allowed.has(pathname)) {
+        throw AppError.forbidden(
+          'Vous devez changer votre mot de passe avant de continuer.',
+          'PASSWORD_CHANGE_REQUIRED',
+        );
       }
     }
 

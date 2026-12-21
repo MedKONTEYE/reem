@@ -27,7 +27,7 @@ export async function sendCardImage(res, card) {
   res.set('Content-Type', 'image/jpeg');
   res.set('Content-Length', String(buffer.length));
   res.set('Content-Disposition', `attachment; filename="${cardImageFilename(card)}"`);
-  res.set('Cache-Control', 'private, max-age=60');
+  res.set('Cache-Control', 'private, no-store');
   res.set('X-Content-Type-Options', 'nosniff');
   return res.status(200).send(buffer);
 }

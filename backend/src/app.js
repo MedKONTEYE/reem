@@ -15,12 +15,20 @@ import apiRoutes from './routes/index.js';
  * Séparé de server.js pour permettre les tests d'intégration (Supertest)
  * sans ouvrir de port.
  */
+function parseTrustProxy(raw) {
+  if (/^\d+$/.test(raw)) return Number(raw);
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  return raw;
+}
+
 export function createApp() {
   const app = express();
 
-  // Derrière un reverse proxy (Nginx / Caddy), nécessaire pour que req.ip
-  // reflète l'adresse réelle et non celle du proxy.
-  app.set('trust proxy', 1);
+  // Derrière un reverse proxy (Nginx / Caddy), configurer TRUST_PROXY.
+  // Par défaut seul un proxy local est cru, pour éviter l'usurpation de
+  // X-Forwarded-For sur une exposition directe.
+  app.set('trust proxy', parseTrustProxy(env.TRUST_PROXY));
   app.disable('x-powered-by');
 
   app.use(requestId);
