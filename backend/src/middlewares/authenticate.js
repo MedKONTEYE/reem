@@ -46,6 +46,22 @@ export function sessionIdleTimeoutMessage() {
  *
  * req.auth = { userId, sessionId, roles, permissions, memberId, memberStatus }
  */
+/**
+ * Authentification facultative pour les routes publiques qui enrichissent
+ * leur réponse lorsque l'appelant possède une session valide.
+ * Un jeton absent, expiré ou invalide laisse simplement l'appelant anonyme.
+ */
+export function optionalAuthenticate(req, res, next) {
+  const header = req.get('authorization');
+  const hasBearer = header?.startsWith('Bearer ') && header.length > 7;
+  const hasCookie = Boolean(req.cookies?.[ACCESS_COOKIE]);
+  if (!hasBearer && !hasCookie) return next();
+  return authenticate(req, res, (error) => {
+    if (error) req.auth = null;
+    return next();
+  });
+}
+
 export async function authenticate(req, res, next) {
   const header = req.get('authorization');
   const bearer = header?.startsWith('Bearer ') ? header.slice(7) : null;

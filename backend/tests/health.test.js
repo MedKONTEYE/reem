@@ -22,7 +22,7 @@ describe('API — socle', () => {
     const res = await request(app).get('/api');
     expect(res.status).toBe(200);
     expect(res.body.data.name).toBe('REEM API');
-    expect(res.body.data.modules.elections).toBe('planned');
+    expect(res.body.data.modules.elections).toBe('ready');
   });
 
   it('renvoie une 404 normalisée sur une route inconnue', async () => {

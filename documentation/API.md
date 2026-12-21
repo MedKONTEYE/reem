@@ -59,6 +59,13 @@ dans les journaux du serveur sans exposer de données personnelles.
 | `ALREADY_VOTED` | 409 | Vote déjà enregistré pour cette élection |
 | `VOTE_TOKEN_INVALID` | 409 | Jeton inconnu, révoqué ou consommé |
 | `ELECTION_CLOSED` | 409 | Scrutin hors fenêtre de vote |
+| `NOT_ELIGIBLE` | 403 | Membre absent de la liste électorale approuvée |
+| `INVALID_CHOICE` | 422 | Candidat non validé, poste incohérent ou plafond dépassé |
+| `INVALID_ELECTION_STATUS` | 409 | Transition de statut non autorisée |
+| `ELECTION_LOCKED` | 409 | Configuration ou corps électoral figé |
+| `RESULTS_NOT_PUBLISHED` | 403 | Résultats non encore publiés |
+| `RESULTS_NOT_COMPUTED` | 409 | Décompte non calculé avant publication |
+| `ELECTION_NOT_RECONCILED` | 409 | Bulletins et participations non concordants |
 | `PAYLOAD_TOO_LARGE` | 413 | Corps ou fichier trop volumineux |
 | `VALIDATION_ERROR` | 422 | Échec de validation Zod |
 | `ACCOUNT_LOCKED` | 423 | Compte temporairement verrouillé après échecs |
@@ -399,9 +406,14 @@ Un paiement confirmé ne peut plus être supprimé : il est annulé par un paiem
 
 ---
 
-## 11. Élections (phase 4)
+## 11. Élections (module vote livré, phase 4)
 
-### 11.1. Paramétrage
+> **Implémenté** : paramétrage, transitions, corps électoral, bulletin, dépôt transactionnel,
+> participation, vérification de reçu, décompte, publication et audit.
+> **Reste à livrer** : candidatures (§11.2), réclamations (§11.6), export PDF du procès-verbal
+> et temps réel Socket.IO.
+
+### 11.1. Paramétrage — implémenté
 
 | Méthode | Route | Permission |
 | --- | --- | --- |
@@ -420,7 +432,17 @@ Un paiement confirmé ne peut plus être supprimé : il est annulé par un paiem
 Le mode de scrutin (`UNINOMINAL` / `LISTE`) est fixé à la création et figé à l'ouverture des
 candidatures. Un poste peut surcharger le mode via `election_positions.mode`.
 
-### 11.2. Candidatures
+`POST /elections` accepte aussi un tableau `positions` pour créer les postes dans la même
+transaction. `PATCH /elections/:id`, `POST /elections/:id/positions` et
+`PATCH /elections/:id/positions/:positionId` renvoient `409 ELECTION_LOCKED` dès que
+`configLockedAt` est renseigné (ouverture des candidatures). Les transitions invalides renvoient
+`409 INVALID_ELECTION_STATUS`. Le calendrier est vérifié :
+`candidacyOpensAt < candidacyClosesAt <= opensAt < closesAt`.
+
+### 11.2. Candidatures — non livré dans cette étape
+
+Les routes de dépôt et de validation des candidatures restent à implémenter ; en attendant, les
+candidats validés sont créés en base (Prisma) par la commission.
 
 | Méthode | Route | Permission |
 | --- | --- | --- |
@@ -435,19 +457,23 @@ candidatures. Un poste peut surcharger le mode via `election_positions.mode`.
 Après `candidacy_closes_at`, le serveur positionne `locked_at` et refuse toute modification
 (`409 CANDIDACY_LOCKED`), sauf réouverture documentée et journalisée par la commission.
 
-### 11.3. Corps électoral
+### 11.3. Corps électoral — implémenté
 
 | Méthode | Route | Permission |
 | --- | --- | --- |
 | `GET` | `/elections/:id/voters` | `elections:voters_manage` |
-| `POST` | `/elections/:id/voters/import` | `elections:voters_manage` (CSV) |
+| `POST` | `/elections/:id/voters/import` | `elections:voters_manage` (CSV ou liste JSON) |
 | `POST` | `/elections/:id/voters/:voterId/approve` | `elections:voters_manage` |
 | `POST` | `/elections/:id/voters/:voterId/revoke` | `elections:voters_manage` |
 
-L'import vérifie que chaque membre existe, est actif et respecte `eligibility_rules`. Le résultat
-détaillé (acceptés, rejetés et motif) est renvoyé.
+L'import accepte `{ "csv": "memberNumber,note\nREEM-…" }` ou `{ "memberNumbers": ["REEM-…"] }`.
+Chaque membre doit exister, être actif et respecter `eligibility_rules` (`minJoinedYear`,
+`maxJoinedYear`, `minLevel`, `contributionRequired`). Les importés sont créés au statut
+`PROPOSED` ; seule l'approbation explicite donne le droit de vote. Le résultat détaillé
+(acceptés, rejetés et motif) est renvoyé. Le corps électoral est figé à la clôture du scrutin
+(`409 ELECTION_LOCKED`).
 
-### 11.4. Vote
+### 11.4. Vote — implémenté
 
 | Méthode | Route | Permission |
 | --- | --- | --- |
@@ -483,23 +509,43 @@ Réponse `201` :
 `ballotId` est un identifiant technique sans lien avec le votant. Le `receiptCode` permet de
 vérifier la présence du bulletin sans révéler le choix.
 
-Codes d'erreur spécifiques : `ELECTION_CLOSED`, `NOT_ELIGIBLE`, `ALREADY_VOTED`,
-`VOTE_TOKEN_INVALID`, `INVALID_CHOICE` (candidat non validé ou poste incohérent).
+Déroulement serveur : le jeton de vote (32 octets aléatoires) est généré **pendant** la requête
+de dépôt et consommé dans la même transaction ; il n'est jamais écrit en clair ni renvoyé. Ses
+deux empreintes HMAC distinctes alimentent `voting_tokens.token_hash` et `ballots.token_digest`.
+La participation `(election_id, member_id)` est réservée avant le bulletin : un second vote
+renvoie `ALREADY_VOTED`, y compris en concurrence. La ligne élection est verrouillée
+(`SELECT … FOR UPDATE`) pendant la transaction, ce qui sérialise vote et clôture.
+Les horodatages écrits dans `vote_participations`, `voting_tokens` et `ballots` sont arrondis au
+début d'un créneau de 15 minutes ancré sur `opensAt` : ils ne permettent pas de relier un jeton
+à un bulletin par égalité à la milliseconde. `submittedAt` renvoyé est cet horodatage de créneau.
 
-### 11.5. Résultats
+`GET /elections/:id/ballot` exige un électeur `APPROVED`, un scrutin `VOTING_OPEN` dans sa
+fenêtre, et renvoie `hasVoted` sans jamais exposer un bulletin. `POST /receipts/verify` accepte
+le code avec ou sans tirets, insensible à la casse, et renvoie uniquement `{ valid, ballotId,
+submittedAt }`.
+
+Codes d'erreur spécifiques : `ELECTION_CLOSED`, `NOT_ELIGIBLE`, `ALREADY_VOTED`,
+`VOTE_TOKEN_INVALID`, `INVALID_CHOICE` (candidat non validé, poste incohérent, doublon ou
+plafond `maxChoices` dépassé).
+
+### 11.5. Résultats — implémenté (hors PDF)
 
 | Méthode | Route | Permission |
 | --- | --- | --- |
 | `POST` | `/elections/:id/tally` | `elections:close` (calcul, non publié) |
 | `GET` | `/elections/:id/results` | public si publiés, sinon `elections:read` |
 | `POST` | `/elections/:id/results/publish` | `elections:results_publish` |
-| `GET` | `/elections/:id/results/pdf` | `elections:results_publish` ou public si publiés |
+| `GET` | `/elections/:id/results/pdf` | non livré (procès-verbal PDF à venir) |
 | `GET` | `/elections/:id/audit` | `elections:results_audit` |
 
 `tally` est idempotent : il supprime puis réinsère les `election_results` de l'élection dans une
-transaction. `publish` fige les résultats et passe le statut à `RESULTS_PUBLISHED`.
+transaction. Il exige le statut `CLOSED` ; la réponse inclut `participation` et
+`reconciliation` (bulletins / participations). `publish` fige les résultats et passe le statut à
+`RESULTS_PUBLISHED` ; il refuse si le décompte est absent (`RESULTS_NOT_COMPUTED`) ou si la
+réconciliation échoue (`ELECTION_NOT_RECONCILED`). Avant publication, `GET /results` exige
+`elections:read` (`403 RESULTS_NOT_PUBLISHED` sinon). Aucune route n'expose un bulletin individuel.
 
-### 11.6. Réclamations
+### 11.6. Réclamations — non livré dans cette étape
 
 | Méthode | Route | Permission |
 | --- | --- | --- |

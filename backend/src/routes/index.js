@@ -4,6 +4,7 @@ import healthRoutes from './health.routes.js';
 import authRoutes from './auth.routes.js';
 import membershipRoutes from './membership.routes.js';
 import userAdminRoutes from './userAdmin.routes.js';
+import electionRoutes from './election.routes.js';
 
 const router = Router();
 
@@ -11,6 +12,7 @@ router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
 router.use('/memberships', membershipRoutes);
 router.use('/users', userAdminRoutes);
+router.use('/elections', electionRoutes);
 
 /**
  * Index de l'API : utile pour vérifier le déploiement et suivre l'avancement,
@@ -32,7 +34,7 @@ router.get('/', (req, res) =>
       documents: 'planned',
       opportunities: 'planned',
       finance: 'planned',
-      elections: 'planned',
+      elections: 'ready',
       complaints: 'planned',
       notifications: 'planned',
       reports: 'planned',
@@ -51,7 +53,7 @@ router.get('/', (req, res) =>
 // router.use('/opportunities', opportunityRoutes); // Phase 3
 // router.use('/contributions', contributionRoutes);// Phase 3
 // router.use('/notifications', notificationRoutes);// Phase 3
-// router.use('/elections', electionRoutes);        // Phase 4
+// Candidatures, réclamations et rapports restent à livrer (phase 4).
 // router.use('/complaints', complaintRoutes);      // Phase 4
 // router.use('/reports', reportRoutes);            // Phase 4
 // ---------------------------------------------------------------------------

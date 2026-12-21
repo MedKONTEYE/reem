@@ -45,6 +45,17 @@ export function authorizeAny(...allowed) {
 }
 
 /**
+ * Vérification ponctuelle d'une permission dans un contrôleur
+ * (ex. lecture publique ou lecture réservée aux ayants droit).
+ * SUPER_ADMIN court-circuite comme authorize().
+ */
+export function hasPermission(req, ...required) {
+  if (!req.auth) return false;
+  if (req.auth.roles?.includes('SUPER_ADMIN')) return true;
+  return required.every((permission) => req.auth.permissions?.includes(permission));
+}
+
+/**
  * Réservé aux membres dont l'adhésion est active.
  * Distinct de `authenticate` : un utilisateur peut avoir un compte sans être
  * membre à jour, et ne doit alors pas accéder aux contenus réservés.

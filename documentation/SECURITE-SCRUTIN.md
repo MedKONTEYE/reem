@@ -131,7 +131,8 @@ Le schéma supporte les deux ; le mode est un paramètre de l'élection.
    bulletin d'un membre dont il connaît l'heure de connexion. Mitigations :
    - ne pas stocker d'horodatage de connexion corrélé dans les journaux applicatifs au moment du
      vote (le journal d'audit enregistre l'action, pas le contenu) ;
-   - arrondir `submitted_at` à la minute, voire à un créneau de 15 minutes, après la clôture ;
+   - horodatages arrondis à un créneau de 15 minutes ancré sur `opensAt` (implémenté pour
+     `vote_participations`, `voting_tokens` et `ballots`) ;
    - privilégier le bulletin unique multi-postes, qui réduit le nombre d'événements horodatés ;
    - pour un scrutin à fort enjeu, prévoir un mélange (mixnet) ou un chiffrement des bulletins.
 2. **Confiance dans le serveur.** Le code applicatif voit le jeton et le bulletin dans la même
@@ -165,9 +166,16 @@ Le schéma supporte les deux ; le mode est un paramètre de l'élection.
 | Validation stricte des entrées (Zod) | Fait | `src/middlewares/validate.js` |
 | Authentification + rechargement des droits à chaque requête | Fait | `src/middlewares/authenticate.js` |
 | Autorisation par permission | Fait | `src/middlewares/authorize.js` |
-| Contraintes d'unicité anti-double-vote | Fait (schéma) | `prisma/schema.prisma` |
-| Routes de vote transactionnelles | Phase 4 | à implémenter |
-| Export / vérification des bulletins | Phase 4 | à implémenter |
+| Contraintes d'unicité anti-double-vote | Fait (schéma + service) | `prisma/schema.prisma`, `src/services/vote.service.js` |
+| Dépôt du bulletin transactionnel (verrou élection + participation + jeton + bulletin) | Fait | `src/services/vote.service.js` |
+| Validation des choix (candidat validé, poste, plafond, vote blanc/partiel) | Fait | `src/utils/scrutin.js`, `src/validators/elections.js` |
+| Machine à états du scrutin et verrouillage de configuration | Fait | `src/utils/scrutin.js`, `src/services/election.service.js` |
+| Corps électoral (import CSV, éligibilité, approbation/révocation) | Fait | `src/services/election.service.js` |
+| Vérification du bulletin par code de reçu (sans contenu) | Fait | `src/services/vote.service.js` (`POST /elections/:id/receipts/verify`) |
+| Décompte idempotent, réconciliation et publication conditionnée | Fait | `src/services/vote.service.js` (`tally`, `results/publish`) |
+| Journal d'audit anonyme du vote (ni membre, ni choix, ni reçu) | Fait | `src/services/vote.service.js` |
+| Candidatures et réclamations | Phase 4 restante | non implémenté |
+| Export PDF du procès-verbal | Phase 4 restante | non implémenté |
 | Rotation des clés par élection | Évolution | non implémenté |
 
 ---
