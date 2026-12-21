@@ -25,10 +25,12 @@
     "db:studio": "npm run prisma:studio -w backend",
     "db:validate": "npm run prisma:validate -w backend",
     "share": "node scripts/share.mjs",
+    "deploy:api": "firebase deploy --only functions",
     "test": "npm run test -w backend"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "concurrently": "^9.1.2",
+    "firebase-tools": "^16.0.1"
   },
   "engines": {
     "node": ">=20.0.0"

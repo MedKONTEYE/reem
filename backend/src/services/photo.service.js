@@ -1,10 +1,8 @@
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { prisma } from '../config/prisma.js';
 import { AppError } from '../utils/AppError.js';
-import { uploadRoot, resolveStoragePath } from '../utils/storage.js';
+import { deleteStorageFile, readStorageFile, writeStorageFile } from '../utils/storage.js';
 import { recordAudit } from './auth.service.js';
 
 export const PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -39,11 +37,9 @@ export async function processProfilePhoto(memberId, inputBuffer, actorUserId, re
     throw AppError.unprocessable('Cette image est illisible ou corrompue.', 'INVALID_IMAGE');
   }
 
-  const dir = path.join(uploadRoot(), 'members', memberId);
-  await fs.mkdir(dir, { recursive: true });
   const fileName = `photo-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.jpg`;
-  const storageKey = path.join('members', memberId, fileName).split(path.sep).join('/');
-  await fs.writeFile(path.join(dir, fileName), processed);
+  const storageKey = ['members', memberId, fileName].join('/');
+  await writeStorageFile(storageKey, processed, { contentType: 'image/jpeg' });
 
   const previousFileId = found.photoFileId;
 
@@ -70,7 +66,7 @@ export async function processProfilePhoto(memberId, inputBuffer, actorUserId, re
       const previous = await prisma.fileObject.findUnique({ where: { id: previousFileId } });
       if (previous) {
         await prisma.fileObject.delete({ where: { id: previousFileId } });
-        await fs.unlink(resolveStoragePath(previous.storageKey)).catch(() => {});
+        await deleteStorageFile(previous.storageKey).catch(() => {});
       }
     } catch {
       // Nettoyage non critique : la référence en base est déjà à jour.
@@ -97,6 +93,6 @@ export async function readMemberPhoto(memberId) {
   if (!member?.profilePhoto) {
     throw AppError.notFound('Aucune photo pour ce membre.', 'PHOTO_NOT_FOUND');
   }
-  const buffer = await fs.readFile(resolveStoragePath(member.profilePhoto.storageKey));
+  const buffer = await readStorageFile(member.profilePhoto.storageKey);
   return { buffer, mimeType: member.profilePhoto.mimeType, member };
 }

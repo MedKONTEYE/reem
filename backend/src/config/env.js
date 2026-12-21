@@ -36,8 +36,19 @@ const schema = z
 
     UPLOAD_DIR: z.string().default('./uploads'),
     MAX_UPLOAD_MB: z.coerce.number().int().positive().default(15),
+
+    // Local en développement ; Firebase Storage en production (Cloud Functions).
+    STORAGE_DRIVER: z.enum(['local', 'firebase']).default('local'),
+    STORAGE_BUCKET: z.string().trim().min(1).optional(),
   })
   .superRefine((value, ctx) => {
+    if (value.STORAGE_DRIVER === 'firebase' && !value.STORAGE_BUCKET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['STORAGE_BUCKET'],
+        message: 'STORAGE_BUCKET est requis quand STORAGE_DRIVER=firebase.',
+      });
+    }
     if (value.VOTE_TOKEN_HMAC_KEY === value.VOTE_BALLOT_HMAC_KEY) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

@@ -1,0 +1,17 @@
+{
+  "functions": {
+    "source": "backend",
+    "ignore": [
+      "node_modules",
+      ".env",
+      ".env.*",
+      "tests",
+      "uploads",
+      "scripts",
+      "vitest.config.js",
+      "prisma/migrations",
+      "prisma/seed.js",
+      "*.log"
+    ]
+  }
+}

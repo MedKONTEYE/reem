@@ -1,11 +1,10 @@
-import { promises as fs } from 'node:fs';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { env } from '../config/env.js';
 import { CARD_STATUS_LABELS, derivedCardStatus, LEVEL_LABELS } from './membership.service.js';
-import { resolveStoragePath } from '../utils/storage.js';
+import { readStorageFile } from '../utils/storage.js';
 
 /**
  * Génération de la carte de membre en image JPG (1536 × 964, format CR80).
@@ -116,7 +115,7 @@ async function readPhotoDataUri(card) {
   // N'intègre jamais un type MIME arbitraire dans le SVG intermédiaire.
   if (!PHOTO_DATA_URI_MIMES.has(photoFile.mimeType)) return null;
   try {
-    const buffer = await fs.readFile(resolveStoragePath(photoFile.storageKey));
+    const buffer = await readStorageFile(photoFile.storageKey);
     return `data:${photoFile.mimeType};base64,${buffer.toString('base64')}`;
   } catch {
     return null;

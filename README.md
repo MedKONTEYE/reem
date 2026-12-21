@@ -258,6 +258,47 @@ changement de mot de passe, CSRF).
 | `npm run db:studio` | Explorateur de base Prisma Studio |
 | `npm run db:validate` | Valide le schéma Prisma |
 | `npm run test` | Tests backend (Vitest + Supertest) |
+| `npm run deploy:api` | Déploie l'API Express sur Firebase Functions (projet `reem-985c4`) |
+
+---
+
+## Déploiement Firebase du backend
+
+Le backend Express est exposé par une fonction Cloud Functions 2e génération nommée `api`
+(région `europe-west1`). Configuration : `firebase.json`, `.firebaserc`,
+`backend/src/firebase.js`.
+
+Prérequis :
+
+1. Projet Firebase `reem-985c4` avec le plan **Blaze** activé (obligatoire pour les fonctions
+   2e génération et la sortie réseau vers une base externe).
+2. Base **PostgreSQL** hébergée (Supabase) — Firebase n'héberge pas PostgreSQL.
+3. Bucket **Firebase Storage** créé (les photos et cartes ne sont plus stockées sur disque).
+4. Authentification CLI : `npx firebase-tools login`.
+
+Configuration de production : renseigner `DATABASE_URL` (pooler Supabase, port 6543,
+`?pgbouncer=true&connection_limit=1`) et `CORS_ORIGIN` (URL Vercel du frontend) dans
+`backend/.env.reem-985c4` (ignoré par Git, chargé automatiquement au déploiement).
+
+```bash
+# Appliquer les migrations et le seed sur la base de production
+# (utiliser la connexion directe Supabase, port 5432, pour les migrations)
+$env:DATABASE_URL = "postgresql://...:5432/postgres"
+npm run db:deploy
+npm run db:seed
+
+# Déployer l'API
+npm run deploy:api
+```
+
+L'URL publique de la fonction est affichée par le CLI après déploiement
+(`https://europe-west1-reem-985c4.cloudfunctions.net/api`). Côté frontend Vercel, définir
+`VITE_API_URL` avec cette URL puis redéployer. Les appels sont ensuite de la forme
+`<URL_API>/api/...` (le préfixe `/api` est normalisé côté fonction).
+
+Le balayage quotidien des adhésions échues n'est plus lancé par un timer de processus : il
+reste appliqué paresseusement à chaque consultation d'un dossier. Pour un balayage planifié,
+ajouter une fonction planifiée (`onSchedule`) dans `backend/src/firebase.js`.
 
 ---
 
