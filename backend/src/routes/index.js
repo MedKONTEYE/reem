@@ -5,6 +5,7 @@ import authRoutes from './auth.routes.js';
 import membershipRoutes from './membership.routes.js';
 import userAdminRoutes from './userAdmin.routes.js';
 import electionRoutes from './election.routes.js';
+import candidacyRoutes from './candidacy.routes.js';
 
 const router = Router();
 
@@ -13,6 +14,7 @@ router.use('/auth', authRoutes);
 router.use('/memberships', membershipRoutes);
 router.use('/users', userAdminRoutes);
 router.use('/elections', electionRoutes);
+router.use('/candidacies', candidacyRoutes);
 
 /**
  * Index de l'API : utile pour vérifier le déploiement et suivre l'avancement,
@@ -35,6 +37,7 @@ router.get('/', (req, res) =>
       opportunities: 'planned',
       finance: 'planned',
       elections: 'ready',
+      candidacies: 'ready',
       complaints: 'planned',
       notifications: 'planned',
       reports: 'planned',

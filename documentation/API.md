@@ -408,10 +408,11 @@ Un paiement confirmé ne peut plus être supprimé : il est annulé par un paiem
 
 ## 11. Élections (module vote livré, phase 4)
 
-> **Implémenté** : paramétrage, transitions, corps électoral, bulletin, dépôt transactionnel,
-> participation, vérification de reçu, décompte, publication et audit.
-> **Reste à livrer** : candidatures (§11.2), réclamations (§11.6), export PDF du procès-verbal
-> et temps réel Socket.IO.
+> **Implémenté** : paramétrage, transitions, corps électoral, candidatures, bulletin selon
+> politique d’électorat, dépôt transactionnel, participation, vérification de reçu, décompte,
+> publication et audit. L’interface web de consultation des scrutins, du vote et des résultats
+> est branchée sur ces routes.
+> **Reste à livrer** : réclamations (§11.6), export PDF du procès-verbal et temps réel Socket.IO.
 
 ### 11.1. Paramétrage — implémenté
 
@@ -432,6 +433,20 @@ Un paiement confirmé ne peut plus être supprimé : il est annulé par un paiem
 Le mode de scrutin (`UNINOMINAL` / `LISTE`) est fixé à la création et figé à l'ouverture des
 candidatures. Un poste peut surcharger le mode via `election_positions.mode`.
 
+Chaque élection porte aussi une politique d’électorat `voterPolicy`, modifiable via `POST` /
+`PATCH` avant l’ouverture des candidatures :
+
+| Valeur | Droit de vote |
+| --- | --- |
+| `VOTER_LIST` (défaut) | Le membre doit figurer sur la liste électorale au statut `APPROVED`. |
+| `ALL_ACCOUNTS` | Tout compte actif authentifié peut voter, même sans dossier de membre. |
+| `MEMBER_CARD` | Le membre doit détenir une carte `VALID`, non supplantée et non expirée, rattachée à une adhésion `ACTIVE` non expirée. |
+
+Quelle que soit la politique, la participation reste unique par compte et par élection :
+`(electionId, userId)` dans `vote_participations`. Un compte ne peut donc voter qu’une seule fois,
+même s’il possède un dossier de membre. Le compteur `eligibleCount` est calculé selon la politique
+(nombre d’électeurs approuvés, de comptes actifs ou de membres porteurs d’une carte valide).
+
 `POST /elections` accepte aussi un tableau `positions` pour créer les postes dans la même
 transaction. `PATCH /elections/:id`, `POST /elections/:id/positions` et
 `PATCH /elections/:id/positions/:positionId` renvoient `409 ELECTION_LOCKED` dès que
@@ -439,10 +454,7 @@ transaction. `PATCH /elections/:id`, `POST /elections/:id/positions` et
 `409 INVALID_ELECTION_STATUS`. Le calendrier est vérifié :
 `candidacyOpensAt < candidacyClosesAt <= opensAt < closesAt`.
 
-### 11.2. Candidatures — non livré dans cette étape
-
-Les routes de dépôt et de validation des candidatures restent à implémenter ; en attendant, les
-candidats validés sont créés en base (Prisma) par la commission.
+### 11.2. Candidatures — implémenté
 
 | Méthode | Route | Permission |
 | --- | --- | --- |
@@ -454,8 +466,20 @@ candidats validés sont créés en base (Prisma) par la commission.
 | `POST` | `/candidacies/:id/validate` | `elections:candidacies_review` |
 | `POST` | `/candidacies/:id/reject` | `elections:candidacies_review` (motif obligatoire) |
 
-Après `candidacy_closes_at`, le serveur positionne `locked_at` et refuse toute modification
-(`409 CANDIDACY_LOCKED`), sauf réouverture documentée et journalisée par la commission.
+Cycle : `DRAFT` → `SUBMITTED` → `VALIDATED` ou `REJECTED`. Une candidature rejetée peut être
+corrigée par son auteur (retour `DRAFT`) puis resoumise tant que la fenêtre de dépôt est ouverte.
+Le corps de `POST /elections/:id/candidacies` accepte `positionId` et, en option, `headline`,
+`presentation`, `academicPath`, `associativeExperience`, `program`, `vision`. Un dossier de membre
+est requis (`403 MEMBER_REQUIRED` sinon). Le dépôt exige le
+statut `CANDIDACIES_OPEN` et une date dans `[candidacyOpensAt, candidacyClosesAt)`, sinon
+`409 CANDIDACY_CLOSED`. Un doublon pour le même compte, la même élection et le même poste renvoie
+`409 CANDIDACY_ALREADY_EXISTS`.
+
+La commission ne peut valider ou rejeter que des candidatures `SUBMITTED` et uniquement avant
+l’ouverture du vote (`409 ELECTION_LOCKED` ensuite). Le rejet exige `{ "reason": "…" }`. Après
+`candidacy_closes_at`, la transition `close-candidacies` positionne `locked_at` et toute
+modification renvoie `409 CANDIDACY_LOCKED`. Seules les candidatures `VALIDATED` et non retirées
+sont exposées par `GET /elections/:id/candidates`, le bulletin et le décompte.
 
 ### 11.3. Corps électoral — implémenté
 
@@ -477,8 +501,8 @@ Chaque membre doit exister, être actif et respecter `eligibility_rules` (`minJo
 
 | Méthode | Route | Permission |
 | --- | --- | --- |
-| `GET` | `/elections/:id/ballot` | électeur approuvé (retourne les postes et candidats) |
-| `POST` | `/elections/:id/vote` | électeur approuvé |
+| `GET` | `/elections/:id/ballot` | compte éligible selon `voterPolicy` (postes et candidats) |
+| `POST` | `/elections/:id/vote` | compte éligible selon `voterPolicy` |
 | `GET` | `/elections/:id/participation` | `elections:read` (compteur global) |
 | `POST` | `/elections/:id/receipts/verify` | public (code de réception) |
 
@@ -512,17 +536,18 @@ vérifier la présence du bulletin sans révéler le choix.
 Déroulement serveur : le jeton de vote (32 octets aléatoires) est généré **pendant** la requête
 de dépôt et consommé dans la même transaction ; il n'est jamais écrit en clair ni renvoyé. Ses
 deux empreintes HMAC distinctes alimentent `voting_tokens.token_hash` et `ballots.token_digest`.
-La participation `(election_id, member_id)` est réservée avant le bulletin : un second vote
-renvoie `ALREADY_VOTED`, y compris en concurrence. La ligne élection est verrouillée
+La participation liée au compte `(election_id, user_id)` est réservée avant le bulletin : un second
+vote renvoie `ALREADY_VOTED`, y compris en concurrence. La ligne élection est verrouillée
 (`SELECT … FOR UPDATE`) pendant la transaction, ce qui sérialise vote et clôture.
 Les horodatages écrits dans `vote_participations`, `voting_tokens` et `ballots` sont arrondis au
 début d'un créneau de 15 minutes ancré sur `opensAt` : ils ne permettent pas de relier un jeton
 à un bulletin par égalité à la milliseconde. `submittedAt` renvoyé est cet horodatage de créneau.
 
-`GET /elections/:id/ballot` exige un électeur `APPROVED`, un scrutin `VOTING_OPEN` dans sa
-fenêtre, et renvoie `hasVoted` sans jamais exposer un bulletin. `POST /receipts/verify` accepte
-le code avec ou sans tirets, insensible à la casse, et renvoie uniquement `{ valid, ballotId,
-submittedAt }`.
+`GET /elections/:id/ballot` exige un compte actif satisfaisant `voterPolicy` (`VOTER_LIST` :
+voter `APPROVED` ; `ALL_ACCOUNTS` : tout compte actif ; `MEMBER_CARD` : carte de membre valide),
+un scrutin `VOTING_OPEN` dans sa fenêtre, et renvoie `hasVoted` sans jamais exposer un bulletin.
+`POST /receipts/verify` accepte le code avec ou sans tirets, insensible à la casse, et renvoie
+uniquement `{ valid, ballotId, submittedAt }`.
 
 Codes d'erreur spécifiques : `ELECTION_CLOSED`, `NOT_ELIGIBLE`, `ALREADY_VOTED`,
 `VOTE_TOKEN_INVALID`, `INVALID_CHOICE` (candidat non validé, poste incohérent, doublon ou

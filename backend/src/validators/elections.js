@@ -14,6 +14,12 @@ const scrutinModeSchema = z.enum(['UNINOMINAL', 'LISTE'], {
   errorMap: () => ({ message: 'Mode de scrutin invalide (UNINOMINAL ou LISTE).' }),
 });
 
+const voterPolicySchema = z.enum(['VOTER_LIST', 'ALL_ACCOUNTS', 'MEMBER_CARD'], {
+  errorMap: () => ({
+    message: 'Politique d’électorat invalide (VOTER_LIST, ALL_ACCOUNTS ou MEMBER_CARD).',
+  }),
+});
+
 const studyLevelSchema = z.enum(['LYCEE', 'BTS', 'LICENCE', 'MASTER', 'DOCTORAT', 'AUTRE'], {
   errorMap: () => ({ message: 'Niveau d’études invalide.' }),
 });
@@ -101,6 +107,7 @@ export const createElectionSchema = z
       .max(200, 'Le titre est trop long.'),
     description: optionalText(8000),
     mode: scrutinModeSchema.default('UNINOMINAL'),
+    voterPolicy: voterPolicySchema.default('VOTER_LIST'),
     candidacyOpensAt: dateSchema,
     candidacyClosesAt: dateSchema,
     opensAt: dateSchema,
@@ -119,6 +126,7 @@ export const updateElectionSchema = z
     title: z.string().trim().min(3, 'Le titre est requis.').max(200, 'Le titre est trop long.').optional(),
     description: optionalText(8000),
     mode: scrutinModeSchema.optional(),
+    voterPolicy: voterPolicySchema.optional(),
     candidacyOpensAt: dateSchema.optional(),
     candidacyClosesAt: dateSchema.optional(),
     opensAt: dateSchema.optional(),
@@ -210,4 +218,32 @@ export const verifyReceiptSchema = z.object({
 export const auditQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(100_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+// ---------------------------------------------------------------------------
+// Candidatures
+// ---------------------------------------------------------------------------
+
+export const createCandidacySchema = z.object({
+  positionId: z.string().trim().min(10, 'Poste invalide.').max(40),
+  headline: optionalText(200),
+  presentation: optionalText(5000),
+  academicPath: optionalText(3000),
+  associativeExperience: optionalText(3000),
+  program: optionalText(5000),
+  vision: optionalText(5000),
+});
+
+export const updateCandidacySchema = createCandidacySchema
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Aucune modification fournie.',
+  });
+
+export const rejectCandidacySchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'Indiquez un motif de rejet (3 caractères minimum).')
+    .max(1000, 'Le motif est trop long (1 000 caractères maximum).'),
 });

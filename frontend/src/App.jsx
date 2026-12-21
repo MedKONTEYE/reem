@@ -11,6 +11,9 @@ import { AdminMemberships } from './pages/AdminMemberships.jsx';
 import { AdminUsers } from './pages/AdminUsers.jsx';
 import { Presentation } from './pages/Presentation.jsx';
 import { ModulePage } from './pages/ModulePage.jsx';
+import { Elections } from './pages/Elections.jsx';
+import { ElectionDetail } from './pages/ElectionDetail.jsx';
+import { ElectionResults } from './pages/ElectionResults.jsx';
 import { NotFound } from './pages/NotFound.jsx';
 
 /**
@@ -78,42 +81,9 @@ export default function App() {
           }
         />
 
-        <Route
-          path="elections"
-          element={
-            <ModulePage
-              phase="Phase 4 — Système électoral"
-              title="Élections du REEM"
-              icon="ballot"
-              description="La commission électorale y créera les scrutins, configurera les postes et les règles d’éligibilité, validera les candidatures et publiera les résultats officiels."
-              items={[
-                'Création d’une élection et des postes à pourvoir',
-                'Dépôt et instruction des candidatures',
-                'Liste des électeurs autorisés',
-                'Vote secret, un bulletin par électeur et par poste',
-                'Décompte automatique et procès-verbal',
-              ]}
-            />
-          }
-        />
-
-        <Route
-          path="elections/resultats"
-          element={
-            <ModulePage
-              phase="Phase 4 — Système électoral"
-              title="Résultats électoraux"
-              icon="chart"
-              description="Après validation par la commission, les résultats seront publiés par poste avec le taux de participation, les voix obtenues et le candidat élu."
-              items={[
-                'Résultats par poste et pourcentage',
-                'Taux de participation vérifiable',
-                'Gestion des égalités selon le règlement',
-                'Procès-verbal exportable en PDF',
-              ]}
-            />
-          }
-        />
+        <Route path="elections" element={<Elections />} />
+        <Route path="elections/resultats" element={<ElectionResults />} />
+        <Route path="elections/:slug" element={<ElectionDetail />} />
 
         <Route
           path="documents"

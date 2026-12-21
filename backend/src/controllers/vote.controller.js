@@ -14,7 +14,10 @@ import {
 
 /** GET /elections/:id/ballot — postes et candidats pour l'électeur connecté. */
 export const getBallotController = asyncHandler(async (req, res) => {
-  const ballot = await getBallot(req.params.id, req.auth.memberId);
+  const ballot = await getBallot(req.params.id, {
+    userId: req.auth.userId,
+    memberId: req.auth.memberId,
+  });
   res.set('Cache-Control', 'private, no-store');
   return ok(res, ballot);
 });
@@ -23,6 +26,7 @@ export const getBallotController = asyncHandler(async (req, res) => {
 export const castVoteController = asyncHandler(async (req, res) => {
   const outcome = await castVote({
     electionId: req.params.id,
+    userId: req.auth.userId,
     memberId: req.auth.memberId,
     choices: req.body.choices,
     req,

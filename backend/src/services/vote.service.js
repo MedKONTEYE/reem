@@ -40,6 +40,83 @@ function uniqueViolation(error) {
   return error?.code === 'P2002';
 }
 
+/** Carte de membre réellement utilisable à l'instant du vote. */
+function validMembershipCardWhere(now) {
+  return {
+    status: 'VALID',
+    supersededAt: null,
+    expiresAt: { gt: now },
+    membership: { status: 'ACTIVE', expiresAt: { gt: now } },
+  };
+}
+
+/**
+ * Contrôle l'accès au vote selon `election.voterPolicy` :
+ *   - VOTER_LIST   : membre présent sur la liste électorale au statut APPROVED ;
+ *   - ALL_ACCOUNTS : tout compte actif authentifié (même sans dossier de membre) ;
+ *   - MEMBER_CARD  : compte dont le membre possède une carte de membre VALID,
+ *                    non supplantée, non expirée, rattachée à une adhésion active.
+ */
+async function assertVoterEligibility(client, election, { userId, memberId }, now) {
+  const policy = election.voterPolicy ?? 'VOTER_LIST';
+
+  if (policy === 'ALL_ACCOUNTS') {
+    const user = await client.user.findUnique({
+      where: { id: userId },
+      select: { status: true, deletedAt: true },
+    });
+    if (!user || user.deletedAt || user.status !== 'ACTIVE') {
+      throw AppError.forbidden('Seul un compte actif peut voter à cette élection.', 'NOT_ELIGIBLE');
+    }
+    return { memberId: memberId ?? null };
+  }
+
+  if (!memberId) {
+    throw AppError.forbidden(
+      policy === 'MEMBER_CARD'
+        ? 'Une carte de membre valide est requise pour voter à cette élection.'
+        : 'Vous n’êtes pas inscrit sur la liste électorale approuvée pour cette élection.',
+      'NOT_ELIGIBLE',
+    );
+  }
+
+  if (policy === 'MEMBER_CARD') {
+    const member = await client.member.findFirst({
+      where: {
+        id: memberId,
+        userId,
+        membershipCards: { some: validMembershipCardWhere(now) },
+      },
+      select: { id: true },
+    });
+    if (!member) {
+      throw AppError.forbidden(
+        'Une carte de membre valide est requise pour voter à cette élection.',
+        'NOT_ELIGIBLE',
+      );
+    }
+    return { memberId };
+  }
+
+  // Politique par défaut : liste électorale approuvée par la commission.
+  const voter = await client.voter.findFirst({
+    where: {
+      electionId: election.id,
+      memberId,
+      status: 'APPROVED',
+      member: { userId },
+    },
+    select: { id: true },
+  });
+  if (!voter) {
+    throw AppError.forbidden(
+      'Vous n’êtes pas inscrit sur la liste électorale approuvée pour cette élection.',
+      'NOT_ELIGIBLE',
+    );
+  }
+  return { memberId };
+}
+
 // ---------------------------------------------------------------------------
 // Bulletin (électeur)
 // ---------------------------------------------------------------------------
@@ -49,9 +126,9 @@ function uniqueViolation(error) {
  * Refuse l'accès si le scrutin n'est pas ouvert, si le membre n'est pas sur
  * la liste approuvée, ou fournit `hasVoted` sans révéler le bulletin.
  */
-export async function getBallot(electionId, memberId) {
-  if (!memberId) {
-    throw AppError.forbidden('Seuls les membres du REEM inscrits peuvent voter.', 'NOT_ELIGIBLE');
+export async function getBallot(electionId, { userId, memberId }) {
+  if (!userId) {
+    throw AppError.forbidden('Seuls les comptes autorisés peuvent voter.', 'NOT_ELIGIBLE');
   }
 
   const election = await prisma.election.findUnique({
@@ -63,6 +140,7 @@ export async function getBallot(electionId, memberId) {
       description: true,
       mode: true,
       status: true,
+      voterPolicy: true,
       opensAt: true,
       closesAt: true,
       allowPartialVote: true,
@@ -74,18 +152,9 @@ export async function getBallot(electionId, memberId) {
     throw AppError.notFound('Élection introuvable.', 'ELECTION_NOT_FOUND');
   }
 
-  assertVotingWindow(election, new Date());
-
-  const voter = await prisma.voter.findUnique({
-    where: { electionId_memberId: { electionId, memberId } },
-    select: { status: true },
-  });
-  if (!voter || voter.status !== 'APPROVED') {
-    throw AppError.forbidden(
-      'Vous n’êtes pas inscrit sur la liste électorale approuvée pour cette élection.',
-      'NOT_ELIGIBLE',
-    );
-  }
+  const now = new Date();
+  assertVotingWindow(election, now);
+  await assertVoterEligibility(prisma, election, { userId, memberId }, now);
 
   const [positions, participation] = await Promise.all([
     prisma.electionPosition.findMany({
@@ -109,7 +178,7 @@ export async function getBallot(electionId, memberId) {
       },
     }),
     prisma.voteParticipation.findUnique({
-      where: { electionId_memberId: { electionId, memberId } },
+      where: { electionId_userId: { electionId, userId } },
       select: { createdAt: true },
     }),
   ]);
@@ -122,6 +191,7 @@ export async function getBallot(electionId, memberId) {
       description: election.description ?? null,
       mode: election.mode,
       status: election.status,
+      voterPolicy: election.voterPolicy ?? 'VOTER_LIST',
       opensAt: election.opensAt,
       closesAt: election.closesAt,
       allowPartialVote: election.allowPartialVote,
@@ -162,17 +232,17 @@ export async function getBallot(electionId, memberId) {
  *
  * Ordre transactionnel :
  *   1. verrou sur l'élection + statut VOTING_OPEN + fenêtre horaire ;
- *   2. éligibilité (voter APPROVED) ;
+ *   2. éligibilité selon `voterPolicy` (liste, tout compte, carte de membre) ;
  *   3. refus immédiat si participation existante ;
  *   4. validation des choix contre les postes/candidats validés ;
- *   5. participation (unique election_id, member_id) — réserve le droit de vote ;
+ *   5. participation (unique election_id, user_id) — réserve le droit de vote ;
  *   6. jeton aléatoire : hachages HMAC dérivés, ligne `voting_tokens` déjà
  *      consommée (le jeton en clair n'est jamais écrit) ;
- *   7. bulletin + lignes, sans aucun lien avec le membre ; code de reçu.
+ *   7. bulletin + lignes, sans aucun lien avec le votant ; code de reçu.
  */
-export async function castVote({ electionId, memberId, choices, req }) {
-  if (!memberId) {
-    throw AppError.forbidden('Seuls les membres du REEM inscrits peuvent voter.', 'NOT_ELIGIBLE');
+export async function castVote({ electionId, userId, memberId, choices, req }) {
+  if (!userId) {
+    throw AppError.forbidden('Seuls les comptes autorisés peuvent voter.', 'NOT_ELIGIBLE');
   }
 
   const outcome = await prisma.$transaction(async (tx) => {
@@ -196,19 +266,15 @@ export async function castVote({ electionId, memberId, choices, req }) {
     // une participation, un jeton et un bulletin par égalité à la milliseconde.
     const recordedAt = roundToTimeSlot(now, 15, election.opensAt);
 
-    const voter = await tx.voter.findUnique({
-      where: { electionId_memberId: { electionId, memberId } },
-      select: { status: true },
-    });
-    if (!voter || voter.status !== 'APPROVED') {
-      throw AppError.forbidden(
-        'Vous n’êtes pas inscrit sur la liste électorale approuvée pour cette élection.',
-        'NOT_ELIGIBLE',
-      );
-    }
+    const eligibility = await assertVoterEligibility(
+      tx,
+      election,
+      { userId, memberId },
+      now,
+    );
 
     const existing = await tx.voteParticipation.findUnique({
-      where: { electionId_memberId: { electionId, memberId } },
+      where: { electionId_userId: { electionId, userId } },
       select: { id: true },
     });
     if (existing) {
@@ -228,7 +294,12 @@ export async function castVote({ electionId, memberId, choices, req }) {
 
     try {
       await tx.voteParticipation.create({
-        data: { electionId, memberId, createdAt: recordedAt },
+        data: {
+          electionId,
+          userId,
+          memberId: eligibility.memberId ?? null,
+          createdAt: recordedAt,
+        },
       });
     } catch (error) {
       if (uniqueViolation(error)) {
@@ -296,8 +367,26 @@ export async function castVote({ electionId, memberId, choices, req }) {
 // ---------------------------------------------------------------------------
 
 export async function getParticipationCounts(electionId) {
-  const [eligibleCount, votesCast, ballotsCount] = await Promise.all([
-    prisma.voter.count({ where: { electionId, status: 'APPROVED' } }),
+  const election = await findElectionOrThrow(electionId);
+  const now = new Date();
+
+  let eligibleCount;
+  if (election.voterPolicy === 'ALL_ACCOUNTS') {
+    eligibleCount = await prisma.user.count({
+      where: { status: 'ACTIVE', deletedAt: null },
+    });
+  } else if (election.voterPolicy === 'MEMBER_CARD') {
+    eligibleCount = await prisma.member.count({
+      where: {
+        user: { status: 'ACTIVE', deletedAt: null },
+        membershipCards: { some: validMembershipCardWhere(now) },
+      },
+    });
+  } else {
+    eligibleCount = await prisma.voter.count({ where: { electionId, status: 'APPROVED' } });
+  }
+
+  const [votesCast, ballotsCount] = await Promise.all([
     prisma.voteParticipation.count({ where: { electionId } }),
     prisma.ballot.count({ where: { electionId } }),
   ]);
@@ -311,7 +400,6 @@ export async function getParticipationCounts(electionId) {
 }
 
 export async function getParticipation(electionId) {
-  await findElectionOrThrow(electionId);
   return getParticipationCounts(electionId);
 }
 
@@ -507,6 +595,7 @@ export async function getElectionResults(electionId, { viewerCanRead = false } =
       description: true,
       mode: true,
       status: true,
+      voterPolicy: true,
       opensAt: true,
       closesAt: true,
       resultsPublishedAt: true,
@@ -590,6 +679,7 @@ export async function getElectionResults(electionId, { viewerCanRead = false } =
       description: election.description ?? null,
       mode: election.mode,
       status: election.status,
+      voterPolicy: election.voterPolicy ?? 'VOTER_LIST',
       opensAt: election.opensAt,
       closesAt: election.closesAt,
       resultsPublishedAt: election.resultsPublishedAt ?? null,

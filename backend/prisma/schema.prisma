@@ -238,6 +238,12 @@ enum VoterStatus {
   REVOKED
 }
 
+enum VoterPolicy {
+  VOTER_LIST // liste électorale approuvée par la commission (défaut)
+  ALL_ACCOUNTS // tout compte actif authentifié
+  MEMBER_CARD // uniquement les comptes dont le membre détient une carte valide
+}
+
 enum ComplaintType {
   CONTESTATION_CANDIDATURE
   INCIDENT_TECHNIQUE
@@ -323,6 +329,7 @@ model User {
   candidaciesDone   Candidate[]         @relation("CandidateValidator")
   listsSubmitted    CandidateList[]     @relation("ListAuthor")
   votersApproved    Voter[]             @relation("VoterApprover")
+  voteParticipations VoteParticipation[]
   electionsCreated  Election[]          @relation("ElectionCreator")
   complaints        Complaint[]         @relation("ComplaintAuthor")
   complaintsHandled Complaint[]         @relation("ComplaintResolver")
@@ -851,6 +858,7 @@ model Election {
   description        String?        @db.Text
   mode               ScrutinMode    @default(UNINOMINAL) // mode par défaut, surchargeable par poste
   status             ElectionStatus @default(DRAFT)
+  voterPolicy        VoterPolicy    @default(VOTER_LIST) // qui a le droit de voter
 
   candidacyOpensAt   DateTime
   candidacyClosesAt  DateTime
@@ -1021,14 +1029,18 @@ model VotingToken {
 model VoteParticipation {
   id         String   @id @default(cuid())
   electionId String
-  memberId   String
+  userId     String
+  memberId   String?
   createdAt  DateTime @default(now())
 
   election Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
-  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  member   Member?  @relation(fields: [memberId], references: [id], onDelete: SetNull)
 
-  @@unique([electionId, memberId])
+  // Un compte (avec ou sans dossier de membre) ne vote qu'une fois par élection.
+  @@unique([electionId, userId])
   @@index([electionId])
+  @@index([userId])
   @@map("vote_participations")
 }
 

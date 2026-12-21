@@ -15,6 +15,7 @@ import {
   castVoteSchema,
   verifyReceiptSchema,
   auditQuerySchema,
+  createCandidacySchema,
 } from '../validators/elections.js';
 import {
   listElectionsController,
@@ -39,6 +40,11 @@ import {
   publishResultsController,
   listAuditController,
 } from '../controllers/vote.controller.js';
+import {
+  createCandidacyController,
+  listCandidatesController,
+  listMyCandidaciesController,
+} from '../controllers/candidacy.controller.js';
 
 const router = Router();
 
@@ -54,6 +60,7 @@ router.get(
   listElectionsController,
 );
 router.get('/:slug', optionalAuthenticate, getElectionController);
+router.get('/:id/candidates', requireParam('id'), listCandidatesController);
 
 // ---------------------------------------------------------------------------
 // Paramétrage (commission électorale)
@@ -89,6 +96,24 @@ router.patch(
   requireParam('positionId'),
   validate({ body: updatePositionSchema }),
   updatePositionController,
+);
+
+// ---------------------------------------------------------------------------
+// Candidatures (dépôt par le candidat)
+// ---------------------------------------------------------------------------
+router.post(
+  '/:id/candidacies',
+  authenticate,
+  authorize('candidacies:submit'),
+  requireParam('id'),
+  validate({ body: createCandidacySchema }),
+  createCandidacyController,
+);
+router.get(
+  '/:id/candidacies/me',
+  authenticate,
+  requireParam('id'),
+  listMyCandidaciesController,
 );
 
 // ---------------------------------------------------------------------------

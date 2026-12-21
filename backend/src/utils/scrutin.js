@@ -11,6 +11,8 @@ import { AppError } from './AppError.js';
  *   - normalisation du code de vérification (reçu).
  */
 
+export const VOTER_POLICIES = Object.freeze(['VOTER_LIST', 'ALL_ACCOUNTS', 'MEMBER_CARD']);
+
 export const STUDY_LEVEL_ORDER = Object.freeze({
   AUTRE: 0,
   LYCEE: 1,
@@ -95,6 +97,23 @@ export function assertVotingWindow(election, now = new Date()) {
     throw AppError.conflict(
       'Le scrutin n’est pas ouvert ou est déjà clos.',
       'ELECTION_CLOSED',
+    );
+  }
+  return true;
+}
+
+/**
+ * La période de dépôt des candidatures exige le statut CANDIDACIES_OPEN et
+ * une date courante dans [candidacyOpensAt, candidacyClosesAt).
+ */
+export function assertCandidacyWindow(election, now = new Date()) {
+  const opensAt = new Date(election.candidacyOpensAt);
+  const closesAt = new Date(election.candidacyClosesAt);
+  const inWindow = now.getTime() >= opensAt.getTime() && now.getTime() < closesAt.getTime();
+  if (election.status !== 'CANDIDACIES_OPEN' || !inWindow) {
+    throw AppError.conflict(
+      'Les candidatures ne sont pas ouvertes ou sont déjà closes.',
+      'CANDIDACY_CLOSED',
     );
   }
   return true;

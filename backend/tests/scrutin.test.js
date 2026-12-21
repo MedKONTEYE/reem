@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../src/utils/AppError.js';
 import {
+  assertCandidacyWindow,
   assertScheduleOrder,
   assertVotingWindow,
   computeParticipationRate,
@@ -12,7 +13,12 @@ import {
   roundToTimeSlot,
   validateChoices,
 } from '../src/utils/scrutin.js';
-import { createElectionSchema, updatePositionSchema } from '../src/validators/elections.js';
+import {
+  createCandidacySchema,
+  createElectionSchema,
+  rejectCandidacySchema,
+  updatePositionSchema,
+} from '../src/validators/elections.js';
 
 function expectAppError(fn, code) {
   try {
@@ -92,6 +98,23 @@ describe('Scrutin — machine à états', () => {
     expectAppError(
       () => assertVotingWindow({ ...election, status: 'CLOSED' }, new Date('2027-01-16T10:00:00Z')),
       'ELECTION_CLOSED',
+    );
+  });
+
+  it('n’autorise le dépôt des candidatures que dans la fenêtre et au statut CANDIDACIES_OPEN', () => {
+    const election = {
+      status: 'CANDIDACIES_OPEN',
+      candidacyOpensAt: new Date('2027-01-01T00:00:00Z'),
+      candidacyClosesAt: new Date('2027-01-10T00:00:00Z'),
+    };
+    expect(assertCandidacyWindow(election, new Date('2027-01-05T00:00:00Z'))).toBe(true);
+    expectAppError(
+      () => assertCandidacyWindow(election, new Date('2027-01-10T00:00:00Z')),
+      'CANDIDACY_CLOSED',
+    );
+    expectAppError(
+      () => assertCandidacyWindow({ ...election, status: 'CANDIDACIES_CLOSED' }, new Date('2027-01-05T00:00:00Z')),
+      'CANDIDACY_CLOSED',
     );
   });
 });
@@ -366,13 +389,41 @@ describe('Scrutin — utilitaires', () => {
     };
     const parsed = createElectionSchema.parse(base);
     expect(parsed.mode).toBe('UNINOMINAL');
+    expect(parsed.voterPolicy).toBe('VOTER_LIST');
     expect(parsed.allowPartialVote).toBe(true);
     expect(parsed.allowBlankVote).toBe(false);
     expect(parsed.maxChoicesPerPosition).toBe(1);
     expect(parsed.candidacyOpensAt).toBeInstanceOf(Date);
 
+    expect(createElectionSchema.parse({ ...base, voterPolicy: 'ALL_ACCOUNTS' }).voterPolicy).toBe(
+      'ALL_ACCOUNTS',
+    );
+    expect(createElectionSchema.parse({ ...base, voterPolicy: 'MEMBER_CARD' }).voterPolicy).toBe(
+      'MEMBER_CARD',
+    );
+    expect(createElectionSchema.safeParse({ ...base, voterPolicy: 'AUTRE' }).success).toBe(false);
+
     const bad = createElectionSchema.safeParse({ ...base, opensAt: '2027-01-09T00:00:00.000Z' });
     expect(bad.success).toBe(false);
+  });
+
+  it('valide les schémas de candidature', () => {
+    const draft = createCandidacySchema.parse({
+      positionId: 'clx1234567890',
+      headline: '  Pour une meilleure association  ',
+      presentation: '',
+    });
+    expect(draft).toEqual({
+      positionId: 'clx1234567890',
+      headline: 'Pour une meilleure association',
+      presentation: undefined,
+    });
+
+    expect(createCandidacySchema.safeParse({ positionId: 'court' }).success).toBe(false);
+    expect(rejectCandidacySchema.safeParse({ reason: ' ' }).success).toBe(false);
+    expect(rejectCandidacySchema.parse({ reason: 'Dossier incomplet' }).reason).toBe(
+      'Dossier incomplet',
+    );
   });
 
   it('ne réinjecte pas de valeurs par défaut lors d’une mise à jour partielle de poste', () => {

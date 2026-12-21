@@ -14,7 +14,7 @@ du REEM et à l'auditeur indépendant.
 
 | Garantie | Mécanisme technique | Où c'est appliqué |
 | --- | --- | --- |
-| Un membre, un vote | Contrainte unique `(election_id, member_id)` sur `vote_participations` + transaction atomique | Base de données |
+| Un compte, un vote | Contrainte unique `(election_id, user_id)` sur `vote_participations` + transaction atomique ; éligibilité contrôlée selon `elections.voter_policy` | Base de données + service de vote |
 | Confidentialité du choix | Bulletin sans `user_id`, jeton haché avec deux clés HMAC distinctes | `ballots`, `voting_tokens` |
 | Transparence | Décompte automatique depuis `ballot_lines`, taux de participation calculable, procès-verbal | `election_results` |
 | Intégrité | Bulletin non modifiable (aucune route de mise à jour), journal d'audit append-only, verrouillage du paramétrage | API + `audit_logs` |
@@ -28,7 +28,7 @@ du REEM et à l'auditeur indépendant.
 │  1. IDENTITÉ         │      │  2. JETONS           │      │  3. BULLETINS        │
 │  voters              │      │  voting_tokens       │      │  ballots             │
 │  vote_participations │      │  token_hash          │      │  token_digest        │
-│  → member_id         │      │  (aucun member_id)   │      │  (aucun member_id)   │
+│  → user_id           │      │  (aucun user_id)     │      │  (aucun user_id)     │
 └──────────────────────┘      └──────────────────────┘      └──────────────────────┘
          │                                                              ▲
          │            aucune clé étrangère entre les trois              │
@@ -68,9 +68,13 @@ BEGIN;
 SELECT status, opens_at, closes_at FROM elections WHERE id = ? FOR UPDATE;
 --    → si status <> 'VOTING_OPEN' ou hors fenêtre : ROLLBACK, 409
 
--- 2. Éligibilité de l'électeur (liste validée par la commission)
+-- 2. Éligibilité du compte selon elections.voter_policy :
+--    VOTER_LIST  : membre présent dans voters avec status = 'APPROVED' ;
+--    ALL_ACCOUNTS: user actif (status = 'ACTIVE', deleted_at IS NULL) ;
+--    MEMBER_CARD : member du user possédant une carte VALID non supplantée,
+--                  non expirée, rattachée à une adhésion ACTIVE non expirée.
 SELECT 1 FROM voters
- WHERE election_id = ? AND member_id = ? AND status = 'APPROVED';
+ WHERE election_id = ? AND member_id = ? AND status = 'APPROVED'; -- (VOTER_LIST)
 
 -- 3. Consommation du jeton : 0 ligne affectée ⇒ jeton inconnu, révoqué ou déjà utilisé
 UPDATE voting_tokens
@@ -78,9 +82,10 @@ UPDATE voting_tokens
  WHERE election_id = ? AND token_hash = ? AND consumed_at IS NULL AND revoked_at IS NULL;
 --    → si affected_rows = 0 : ROLLBACK, 409 VOTE_TOKEN_INVALID
 
--- 4. Marquage de la participation : l'unicité (election_id, member_id) bloque le double vote,
+-- 4. Marquage de la participation : l'unicité (election_id, user_id) bloque le double vote,
 --    y compris si deux requêtes arrivent au même instant sur deux instances applicatives.
-INSERT INTO vote_participations (id, election_id, member_id) VALUES (?, ?, ?);
+--    member_id est conservé en simple commodité statistique, sans lien avec le bulletin.
+INSERT INTO vote_participations (id, election_id, user_id, member_id) VALUES (?, ?, ?, ?);
 --    → violation d'unicité (P2002) : ROLLBACK, 409 ALREADY_VOTED
 
 -- 5. Dépôt du bulletin anonyme
@@ -174,7 +179,10 @@ Le schéma supporte les deux ; le mode est un paramètre de l'élection.
 | Vérification du bulletin par code de reçu (sans contenu) | Fait | `src/services/vote.service.js` (`POST /elections/:id/receipts/verify`) |
 | Décompte idempotent, réconciliation et publication conditionnée | Fait | `src/services/vote.service.js` (`tally`, `results/publish`) |
 | Journal d'audit anonyme du vote (ni membre, ni choix, ni reçu) | Fait | `src/services/vote.service.js` |
-| Candidatures et réclamations | Phase 4 restante | non implémenté |
+| Politiques d'électorat : liste approuvée (défaut), tous comptes actifs, carte de membre valide | Fait | `prisma/schema.prisma`, `src/services/vote.service.js` |
+| Candidatures : dépôt, modification, soumission, validation/rejet motivé, verrouillage | Fait | `src/services/candidacy.service.js`, `src/routes/candidacy.routes.js` |
+| Interface web : liste des scrutins, bulletin de vote, vérification de reçu, résultats publiés | Fait | `frontend/src/pages/Elections.jsx`, `ElectionDetail.jsx`, `ElectionResults.jsx` |
+| Réclamations | Phase 4 restante | non implémenté |
 | Export PDF du procès-verbal | Phase 4 restante | non implémenté |
 | Rotation des clés par élection | Évolution | non implémenté |
 
@@ -200,7 +208,9 @@ Le schéma supporte les deux ; le mode est un paramètre de l'élection.
 ### Pendant le scrutin
 
 5. Surveillance du taux de participation (nombre de `vote_participations`), sans jamais croiser
-   avec les bulletins.
+   avec les bulletins. Rappel : `ALL_ACCOUNTS` élargit l’électorat à tous les comptes actifs et
+   `MEMBER_CARD` remplace la liste approuvée par la détention d’une carte valide ; ces choix
+   doivent être décidés par la commission avant l’ouverture des candidatures et sont journalisés.
 6. Toute anomalie technique fait l'objet d'une `complaint` de type `INCIDENT_TECHNIQUE`,
    horodatée. La suspension éventuelle est une décision de la commission, pas du système.
 
