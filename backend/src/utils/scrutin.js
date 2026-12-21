@@ -14,12 +14,22 @@ import { AppError } from './AppError.js';
 export const VOTER_POLICIES = Object.freeze(['VOTER_LIST', 'ALL_ACCOUNTS', 'MEMBER_CARD']);
 
 export const STUDY_LEVEL_ORDER = Object.freeze({
-  AUTRE: 0,
-  LYCEE: 1,
-  BTS: 2,
-  LICENCE: 3,
-  MASTER: 4,
-  DOCTORAT: 5,
+  AUTRES_PARCOURS: 0,
+  ELEMENTAIRE: 1,
+  SIXIEME: 2,
+  CINQUIEME: 3,
+  QUATRIEME: 4,
+  TROISIEME: 5,
+  SECONDE: 6,
+  PREMIERE: 7,
+  TERMINALE: 8,
+  LICENCE_1: 9,
+  LICENCE_2: 10,
+  LICENCE_3: 11,
+  MASTER_1: 12,
+  MASTER_2: 13,
+  DOCTORAT_1: 14,
+  DOCTORAT_2: 15,
 });
 
 /** Transitions autorisées : action -> statuts source possibles + statut cible. */
@@ -123,7 +133,7 @@ export function assertCandidacyWindow(election, now = new Date()) {
  * Évalue l'éligibilité d'un membre selon des règles déclaratives :
  *   - `minJoinedYear` : année d'inscription minimale (joinedYear >= valeur) ;
  *   - `maxJoinedYear` : année d'inscription maximale (ancienneté : joinedYear <= valeur) ;
- *   - `minLevel`      : niveau d'études minimal (LICENCE, MASTER, ...) ;
+ *   - `minLevel`      : niveau d'études minimal (ELEMENTAIRE, TERMINALE, LICENCE_3, ...) ;
  *   - `contributionRequired` : cotisation à jour pour l'exercice du scrutin.
  * Retourne `{ eligible, reasons }` sans lever d'exception.
  */

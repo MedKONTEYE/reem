@@ -7,12 +7,22 @@ import { PasswordField } from '../components/FormField.jsx';
 import { PhotoUpload } from '../components/PhotoUpload.jsx';
 
 const LEVEL_LABELS = {
-  LYCEE: 'Lycée',
-  BTS: 'BTS',
-  LICENCE: 'Licence',
-  MASTER: 'Master',
-  DOCTORAT: 'Doctorat',
-  AUTRE: 'Autre parcours',
+  ELEMENTAIRE: 'Élémentaire',
+  SIXIEME: '6ème',
+  CINQUIEME: '5ème',
+  QUATRIEME: '4ème',
+  TROISIEME: '3ème',
+  SECONDE: 'Seconde (2nde)',
+  PREMIERE: 'Première (1ère)',
+  TERMINALE: 'Terminale',
+  LICENCE_1: 'Licence 1 (L1)',
+  LICENCE_2: 'Licence 2 (L2)',
+  LICENCE_3: 'Licence 3 (L3)',
+  MASTER_1: 'Master 1 (M1)',
+  MASTER_2: 'Master 2 (M2)',
+  DOCTORAT_1: 'Doctorat 1 (D1)',
+  DOCTORAT_2: 'Doctorat 2 (D2)',
+  AUTRES_PARCOURS: 'Autres parcours',
 };
 
 export function Account() {

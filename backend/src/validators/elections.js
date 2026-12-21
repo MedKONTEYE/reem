@@ -20,9 +20,29 @@ const voterPolicySchema = z.enum(['VOTER_LIST', 'ALL_ACCOUNTS', 'MEMBER_CARD'], 
   }),
 });
 
-const studyLevelSchema = z.enum(['LYCEE', 'BTS', 'LICENCE', 'MASTER', 'DOCTORAT', 'AUTRE'], {
-  errorMap: () => ({ message: 'Niveau d’études invalide.' }),
-});
+const studyLevelSchema = z.enum(
+  [
+    'ELEMENTAIRE',
+    'SIXIEME',
+    'CINQUIEME',
+    'QUATRIEME',
+    'TROISIEME',
+    'SECONDE',
+    'PREMIERE',
+    'TERMINALE',
+    'LICENCE_1',
+    'LICENCE_2',
+    'LICENCE_3',
+    'MASTER_1',
+    'MASTER_2',
+    'DOCTORAT_1',
+    'DOCTORAT_2',
+    'AUTRES_PARCOURS',
+  ],
+  {
+    errorMap: () => ({ message: 'Niveau d’études invalide.' }),
+  },
+);
 
 export const eligibilityRulesSchema = z
   .object({

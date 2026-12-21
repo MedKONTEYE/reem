@@ -37,7 +37,7 @@ function registerPayload(email, overrides = {}) {
     lastName: 'Ndiaye',
     email,
     phone: '+221 77 555 01 02',
-    level: 'MASTER',
+    level: 'MASTER_1',
     institution: 'Université Cheikh Anta Diop',
     fieldOfStudy: 'Informatique',
     academicYear: '2026-2027',

@@ -123,7 +123,7 @@ describe('Scrutin — éligibilité', () => {
   const member = {
     status: 'ACTIVE',
     joinedYear: 2024,
-    level: 'MASTER',
+    level: 'MASTER_1',
   };
 
   it('accepte un membre actif sans règle particulière', () => {
@@ -140,14 +140,14 @@ describe('Scrutin — éligibilité', () => {
     expect(
       evaluateEligibility(member, {
         maxJoinedYear: 2026,
-        minLevel: 'LICENCE',
+        minLevel: 'LICENCE_3',
         contributionRequired: true,
       }, { hasValidContribution: true }),
     ).toEqual({ eligible: true, reasons: [] });
 
     const result = evaluateEligibility(member, {
       maxJoinedYear: 2023,
-      minLevel: 'DOCTORAT',
+      minLevel: 'DOCTORAT_1',
       contributionRequired: true,
     }, { hasValidContribution: false });
     expect(result.eligible).toBe(false);

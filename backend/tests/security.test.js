@@ -49,7 +49,7 @@ describe('Sécurité', () => {
       lastName: 'Sow',
       email,
       phone: '+221 77 222 33 44',
-      level: 'LICENCE',
+      level: 'LICENCE_3',
       locationType: 'DAKAR',
       joinedYear: new Date().getFullYear(),
       password,

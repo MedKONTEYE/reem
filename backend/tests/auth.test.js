@@ -19,7 +19,7 @@ const registerPayload = {
   lastName: 'Diop',
   email,
   phone: '+221 77 123 45 67',
-  level: 'LICENCE',
+  level: 'LICENCE_3',
   institution: 'Université Cheikh Anta Diop',
   fieldOfStudy: 'Informatique',
   academicYear: '2026-2027',

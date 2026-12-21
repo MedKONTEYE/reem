@@ -82,7 +82,7 @@ describe('Gestion des utilisateurs (admin)', () => {
         firstName: 'Sokhna',
         lastName: 'Ba',
         phone: '+221 77 999 88 77',
-        level: 'BTS',
+        level: 'TERMINALE',
         institution: 'Lycée technique',
         joinedYear: new Date().getFullYear(),
       },

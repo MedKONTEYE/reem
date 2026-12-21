@@ -130,7 +130,7 @@ curl -i -X POST http://localhost:4000/api/auth/register \
   -d '{
     "firstName": "Aminata", "lastName": "Diop",
     "email": "aminata.diop@exemple.sn", "phone": "+221 77 123 45 67",
-    "level": "LICENCE", "institution": "UCAD", "fieldOfStudy": "Informatique",
+    "level": "LICENCE_3", "institution": "UCAD", "fieldOfStudy": "Informatique",
     "academicYear": "2026-2027", "locationType": "DAKAR", "city": "Dakar",
     "country": "Sénégal", "joinedYear": 2026,
     "password": "MotDePasseSolide!2026", "acceptTerms": true
@@ -151,7 +151,7 @@ curl -i -X POST http://localhost:4000/api/auth/register \
         "firstName": "Aminata",
         "lastName": "Diop",
         "status": "PENDING",
-        "level": "LICENCE"
+        "level": "LICENCE_3"
       },
       "roles": [{ "key": "MEMBRE", "label": "Membre" }],
       "permissions": ["announcements:read", "events:read", "documents:read", "…"]
@@ -163,6 +163,11 @@ curl -i -X POST http://localhost:4000/api/auth/register \
 Le compte est immédiatement utilisable ; **seul le dossier d'adhésion reste `PENDING`** jusqu'à
 validation par le bureau. Le droit de vote est indépendant : il dépend de l'inscription dans la
 liste des électeurs d'une élection (décision du bureau).
+
+Niveaux d'études acceptés (`level`) : `ELEMENTAIRE`, `SIXIEME`, `CINQUIEME`, `QUATRIEME`,
+`TROISIEME`, `SECONDE`, `PREMIERE`, `TERMINALE`, `LICENCE_1`, `LICENCE_2`, `LICENCE_3`,
+`MASTER_1`, `MASTER_2`, `DOCTORAT_1`, `DOCTORAT_2`, `AUTRES_PARCOURS`. Le même ensemble
+s'applique à `eligibility_rules.minLevel` des élections.
 
 ### Exemple — connexion
 

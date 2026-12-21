@@ -7,12 +7,22 @@ import { AuthLayout } from '../layouts/AuthLayout.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
 const LEVELS = [
-  { value: 'LYCEE', label: 'Lycée' },
-  { value: 'BTS', label: 'BTS' },
-  { value: 'LICENCE', label: 'Licence' },
-  { value: 'MASTER', label: 'Master' },
-  { value: 'DOCTORAT', label: 'Doctorat' },
-  { value: 'AUTRE', label: 'Autre parcours' },
+  { value: 'ELEMENTAIRE', label: 'Élémentaire' },
+  { value: 'SIXIEME', label: '6ème' },
+  { value: 'CINQUIEME', label: '5ème' },
+  { value: 'QUATRIEME', label: '4ème' },
+  { value: 'TROISIEME', label: '3ème' },
+  { value: 'SECONDE', label: 'Seconde (2nde)' },
+  { value: 'PREMIERE', label: 'Première (1ère)' },
+  { value: 'TERMINALE', label: 'Terminale' },
+  { value: 'LICENCE_1', label: 'Licence 1 (L1)' },
+  { value: 'LICENCE_2', label: 'Licence 2 (L2)' },
+  { value: 'LICENCE_3', label: 'Licence 3 (L3)' },
+  { value: 'MASTER_1', label: 'Master 1 (M1)' },
+  { value: 'MASTER_2', label: 'Master 2 (M2)' },
+  { value: 'DOCTORAT_1', label: 'Doctorat 1 (D1)' },
+  { value: 'DOCTORAT_2', label: 'Doctorat 2 (D2)' },
+  { value: 'AUTRES_PARCOURS', label: 'Autres parcours' },
 ];
 
 const LOCATIONS = [
