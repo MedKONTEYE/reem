@@ -166,7 +166,7 @@ liste des électeurs d'une élection (décision du bureau).
 
 Niveaux d'études acceptés (`level`) : `ELEMENTAIRE`, `SIXIEME`, `CINQUIEME`, `QUATRIEME`,
 `TROISIEME`, `SECONDE`, `PREMIERE`, `TERMINALE`, `LICENCE_1`, `LICENCE_2`, `LICENCE_3`,
-`MASTER_1`, `MASTER_2`, `DOCTORAT_1`, `DOCTORAT_2`, `AUTRES_PARCOURS`. Le même ensemble
+`MASTER_1`, `MASTER_2`, `DOCTORAT_1`, `DOCTORAT_2`, `DOCTORAT_3`, `AUTRES_PARCOURS`. Le même ensemble
 s'applique à `eligibility_rules.minLevel` des élections.
 
 ### Exemple — connexion

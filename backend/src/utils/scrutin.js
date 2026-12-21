@@ -30,6 +30,7 @@ export const STUDY_LEVEL_ORDER = Object.freeze({
   MASTER_2: 13,
   DOCTORAT_1: 14,
   DOCTORAT_2: 15,
+  DOCTORAT_3: 16,
 });
 
 /** Transitions autorisées : action -> statuts source possibles + statut cible. */

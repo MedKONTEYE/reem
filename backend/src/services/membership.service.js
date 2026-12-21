@@ -32,6 +32,7 @@ export const LEVEL_LABELS = {
   MASTER_2: 'Master 2 (M2)',
   DOCTORAT_1: 'Doctorat 1 (D1)',
   DOCTORAT_2: 'Doctorat 2 (D2)',
+  DOCTORAT_3: 'Doctorat 3 (D3)',
   AUTRES_PARCOURS: 'Autres parcours',
 };
 

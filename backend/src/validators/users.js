@@ -56,6 +56,7 @@ const memberProfileSchema = z.object({
       'MASTER_2',
       'DOCTORAT_1',
       'DOCTORAT_2',
+      'DOCTORAT_3',
       'AUTRES_PARCOURS',
     ],
     {

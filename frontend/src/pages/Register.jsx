@@ -22,6 +22,7 @@ const LEVELS = [
   { value: 'MASTER_2', label: 'Master 2 (M2)' },
   { value: 'DOCTORAT_1', label: 'Doctorat 1 (D1)' },
   { value: 'DOCTORAT_2', label: 'Doctorat 2 (D2)' },
+  { value: 'DOCTORAT_3', label: 'Doctorat 3 (D3)' },
   { value: 'AUTRES_PARCOURS', label: 'Autres parcours' },
 ];
 
